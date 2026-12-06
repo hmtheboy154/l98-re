@@ -1,0 +1,71 @@
+Subject: [PATCH 2/5] Fix New Game Parameters countdown radios and Cancel mutation
+
+In the original binary (0x404370, 0x404550..0x40466f):
+1. Clicking Cancel or pressing Escape still overwrote game parameter globals.
+2. IDC_NG_COEFF0..2 (501..503) all stored 0 into g_timeCoeff.
+3. IDC_NG_TIME0 checked control 0x65 (Lines radio) instead of 0x259 (15 min),
+   and all three start-time branches stored 1 (30 min) into g_startTimeIdx.
+Only apply changes on IDOK and store the actual 0/1/2 indices.
+
+diff --git a/src/dialogs.cpp b/src/dialogs.cpp
+--- a/src/dialogs.cpp
++++ b/src/dialogs.cpp
+@@ -501,19 +501,15 @@
+             EnableCountdownRadios(dlg, on);
+             return FALSE;
+         }
+-        if (id == IDOK || id == IDCANCEL)
+-        {
+-            /* Preserves original 0x404370 (0x404550..0x40466f) behavior verbatim:
+-               both IDOK and IDCANCEL read controls, IDC_NG_COEFF0..2 all write 0,
+-               and IDC_NG_TIME0 checks IDC_NG_TYPE0 (0x65) while all three write 1.
+-               See patches/0002-fix-newgame-countdown-radios.patch. */
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TYPE0) == BST_CHECKED) g_gameType = 0;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TYPE1) == BST_CHECKED) g_gameType = 1;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TYPE2) == BST_CHECKED) g_gameType = 2;
+-
+-            if (IsDlgButtonChecked(dlg, IDC_NG_BALLS0) == BST_CHECKED) g_newBalls = 3;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_BALLS1) == BST_CHECKED) g_newBalls = 4;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_BALLS2) == BST_CHECKED) g_newBalls = 5;
++        if (id == IDOK)
++        {
++            int i;
++            for (i = 0; i < 3; ++i)
++                if (IsDlgButtonChecked(dlg, IDC_NG_TYPE0 + i) == BST_CHECKED)
++                    g_gameType = i;
++            for (i = 0; i < 3; ++i)
++                if (IsDlgButtonChecked(dlg, IDC_NG_BALLS0 + i) == BST_CHECKED)
++                    g_newBalls = 3 + i;
+ 
+             g_countdown = (IsDlgButtonChecked(dlg, IDC_NG_COUNTDOWN) == BST_CHECKED);
+ 
+@@ -522,15 +518,20 @@
+                 val = -val;
+             g_turnTimer = val;
+ 
+-            if (IsDlgButtonChecked(dlg, IDC_NG_COEFF0) == BST_CHECKED) g_timeCoeff = 0;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_COEFF1) == BST_CHECKED) g_timeCoeff = 0;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_COEFF2) == BST_CHECKED) g_timeCoeff = 0;
+-
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TYPE0)  == BST_CHECKED) g_startTimeIdx = 1;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TIME1)  == BST_CHECKED) g_startTimeIdx = 1;
+-            if (IsDlgButtonChecked(dlg, IDC_NG_TIME2)  == BST_CHECKED) g_startTimeIdx = 1;
+-
+-            EndDialog(dlg, id);
++            for (i = 0; i < 3; ++i)
++                if (IsDlgButtonChecked(dlg, IDC_NG_COEFF0 + i) == BST_CHECKED)
++                    g_timeCoeff = i;
++            for (i = 0; i < 3; ++i)
++                if (IsDlgButtonChecked(dlg, IDC_NG_TIME0 + i) == BST_CHECKED)
++                    g_startTimeIdx = i;
++
++            EndDialog(dlg, IDOK);
++            g_dialogPause = 2;
++            return TRUE;
++        }
++        if (id == IDCANCEL)
++        {
++            EndDialog(dlg, IDCANCEL);
+             g_dialogPause = 2;
+             return TRUE;
+         }

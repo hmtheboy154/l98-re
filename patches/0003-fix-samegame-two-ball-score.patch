@@ -1,0 +1,23 @@
+Subject: [PATCH 3/5] Clamp minimum destruction bonus to 1 for SameGame 2-ball clears
+
+In the original binary (0x402da0 / 0x403ad0), hidden SameGame mode (gameType >= 10)
+calls AnimateDestruction(count - 2) for any connected cluster of size > 1. When
+count == 2, bonus is 0 so clearing a pair awards 0 points. Clamp bonus >= 1.
+
+diff --git a/src/game.cpp b/src/game.cpp
+--- a/src/game.cpp
++++ b/src/game.cpp
+@@ -678,11 +678,12 @@
+         DrawCell(g_nextX[i], g_nextY[i], g_nextColor[i], 0);
+ }
+ 
+-/* 0x402da0 (no bonus < 1 clamp; see patches/0003-fix-samegame-two-ball-score.patch) */
++/* 0x402da0 */
+ void AnimateDestruction(int bonus)
+ {
+     int n = CountMarkedOnes();
+     if (n <= 0) return;
++    if (bonus < 1) bonus = 1;
+ 
+     if (!g_hintsHidden)
+         DrawHintOnField();

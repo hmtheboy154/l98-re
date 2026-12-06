@@ -1,0 +1,47 @@
+Subject: [PATCH 1/5] Fix Squares mode misplaced row-loop brace and phantom re-scoring
+
+In the original binary (0x405d06..0x405dd8), counting marked cells and calling
+AnimateDestruction(total - 3) were mistakenly placed inside the row (y) loop
+without resetting total or clearing g_mark. A 2x2 square on row y therefore
+re-triggered destruction on every subsequent row y+1..7 with a growing bonus.
+Move the count and destruction call outside the row scan loop.
+
+diff --git a/src/game.cpp b/src/game.cpp
+--- a/src/game.cpp
++++ b/src/game.cpp
+@@ -494,14 +494,10 @@
+     }
+     else if (g_gameType == 1)
+     {
+-        /* Squares (gameType == 1, 0x405d06..0x405dd8): any 2x2 same-color square;
+-           bonus = total - 3.
+-           Preserves the original binary's misplaced row-loop brace at 0x405d6e
+-           (total accumulation and AnimateDestruction occur inside the y loop
+-           without clearing g_mark). See patches/0001-fix-squares-row-loop-scoring.patch. */
++        /* Squares (gameType == 1, 0x405d06): any 2x2 same-color square;
++           bonus = total - 3. Scan all rows cleanly before destroying. */
+         for (int color = 0; color < COLOR_COUNT; ++color)
+         {
+-            int total = 0;
+             ClearMarks();
+             for (int y = 0; y < BOARD_H - 1; ++y)
+             {
+@@ -519,12 +515,12 @@
+                         g_mark[i + BOARD_W + 1] = 1;
+                     }
+                 }
+-                total += CountMarkedOnes();
+-                if (total > 3)
+-                {
+-                    cleared = true;
+-                    AnimateDestruction(total - 3);
+-                }
++            }
++            int total = CountMarkedOnes();
++            if (total > 3)
++            {
++                cleared = true;
++                AnimateDestruction(total - 3);
+             }
+         }
+     }

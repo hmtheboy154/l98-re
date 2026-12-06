@@ -1,0 +1,26 @@
+Subject: [PATCH 4/5] Use GetSaveFileNameA with overwrite prompt when saving sound sets
+
+In the original binary (0x409060), ChooseSoundSetFile calls GetOpenFileNameA
+even when saving a .ssf file, showing an "Open" button and skipping overwrite
+confirmation. Use GetSaveFileNameA with OFN_OVERWRITEPROMPT when save is true.
+
+diff --git a/src/sound.cpp b/src/sound.cpp
+--- a/src/sound.cpp
++++ b/src/sound.cpp
+@@ -108,14 +108,12 @@
+     ofn.nMaxFile = sizeof(file);
+     ofn.lpstrInitialDir = g_baseDir[0] ? initDir : NULL;
+     ofn.lpstrTitle = L(save ? 0x47 : 0x48);
+-    ofn.Flags = save ? (OFN_PATHMUSTEXIST | OFN_HIDEREADONLY)
++    ofn.Flags = save ? (OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT)
+                      : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY);
+     ofn.lpstrDefExt = "ssf";
+ 
+     pathBuf[0] = 0;
+-    /* Original 0x409060 calls GetOpenFileNameA for both load and save.
+-       See patches/0004-fix-soundset-save-dialog.patch. */
+-    BOOL ok = GetOpenFileNameA(&ofn);
++    BOOL ok = save ? GetSaveFileNameA(&ofn) : GetOpenFileNameA(&ofn);
+     if (g_baseDir[0])
+         SetCurrentDirectoryA(g_baseDir);
+ 

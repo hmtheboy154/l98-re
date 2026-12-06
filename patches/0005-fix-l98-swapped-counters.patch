@@ -1,0 +1,39 @@
+Subject: [PATCH 5/5] Fix swapped loadCount and stepBackCount bytes in .l98 loader
+
+In the original binary, SaveGameToFile (0x406e50) writes (g_loadCount,
+g_stepBackCount) to bytes [3] and [4] of the 105-byte .l98 file, while
+LoadGameFromFile (0x407010) reads byte [3] into g_stepBackCount and byte [4]
+into g_loadCount, swapping the two counters on every save/load round-trip.
+
+NOTE: Applying this patch changes .l98 counter semantics relative to the
+original 2004 executable.
+
+diff --git a/src/savegame.cpp b/src/savegame.cpp
+--- a/src/savegame.cpp
++++ b/src/savegame.cpp
+@@ -196,18 +196,18 @@
+     if (memcmp(buf, "L98", 3) != 0)
+         return false;
+ 
+-    /* Match 0x407010 byte [3] / [4] confirmation check and swapped assignment.
+-       See patches/0005-fix-l98-swapped-counters.patch. */
+-    signed char b3 = (signed char)buf[3];
+-    signed char b4 = (signed char)buf[4];
+-    if (b3 < 4 && b4 == 1)
++    /* Read byte [3] as loadCount and byte [4] as stepBackCount, matching
++       the write order in SaveGameToFile (0x406e50). */
++    signed char loadCnt = (signed char)buf[3];
++    signed char stepCnt = (signed char)buf[4];
++    if (stepCnt < 4 && loadCnt == 1)
+     {
+         if (!ShowConfirmDialog(g_hWnd, 2))
+             return false;
+     }
+ 
+-    g_stepBackCount = (unsigned char)b3;
+-    g_loadCount = (unsigned char)b4;
++    g_loadCount = (unsigned char)loadCnt;
++    g_stepBackCount = (unsigned char)stepCnt;
+ 
+     signed char gt = (signed char)buf[5];
+     g_countdown = (gt > 2);
