@@ -73,12 +73,12 @@ CAPTION ""
 FONT 8, "MS Sans Serif"
 BEGIN
     DEFPUSHBUTTON   "", IDOK, 65, 100, 57, 14, BS_CENTER | WS_TABSTOP
-    CTEXT           "", IDC_ABOUT_TITLE, 33, 10, 145, 22
-    CTEXT           "http://sorcerersoft.com/lines98/", IDC_ABOUT_URL, 16, 33, 156, 8
-    CTEXT           "- Unregistered Shareware -", IDC_ABOUT_STATUS, 12, 48, 162, 8
+    CTEXT           "", IDC_ABOUT_TITLE, 33, 10, 145, 22, NOT WS_GROUP
+    CTEXT           "http://sorcerersoft.com/lines98/", IDC_ABOUT_URL, 16, 33, 156, 8, NOT WS_GROUP
+    CTEXT           "- Unregistered Shareware -", IDC_ABOUT_STATUS, 12, 48, 162, 8, NOT WS_GROUP
     CONTROL         "", -1, "Static", SS_ETCHEDHORZ, 19, 61, 149, 1
-    CTEXT           "", IDC_ABOUT_COPY, 10, 68, 167, 18
-    CONTROL         "#12", IDC_ABOUT_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 10, 10, 20, 20
+    CTEXT           "", IDC_ABOUT_COPY, 10, 68, 167, 18, NOT WS_GROUP
+    ICON            12, IDC_ABOUT_ICON, 10, 10, 20, 20, SS_CENTERIMAGE
     CONTROL         "", -1, "Static", SS_ETCHEDHORZ, 8, 94, 172, 1
     CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 4, 5, 179, 86
 END
@@ -93,7 +93,7 @@ EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
 CAPTION ""
 FONT 12, "Times New Roman", 0, 0, 1
 BEGIN
-    EDITTEXT        IDC_NAME_EDIT, 8, 29, 80, 9, ES_AUTOHSCROLL | ES_OEMCONVERT
+    EDITTEXT        IDC_NAME_EDIT, 8, 29, 80, 9, ES_AUTOHSCROLL | ES_WANTRETURN
     PUSHBUTTON      "", IDOK, 29, 48, 39, 10
     CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 4, 4, 89, 40
     CTEXT           "", IDC_NAME_LABEL, 6, 8, 85, 16, WS_GROUP
@@ -110,47 +110,47 @@ CAPTION ""
 FONT 12, "Times New Roman", 0, 0, 1
 BEGIN
     DEFPUSHBUTTON   "", IDOK, 44, 110, 50, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
-    LTEXT           "", 500, 13, 5, 65, 8
-    LTEXT           "", 501, 13, 15, 65, 8
-    LTEXT           "", 502, 13, 25, 65, 8
-    LTEXT           "", 503, 13, 35, 65, 8
-    LTEXT           "", 504, 13, 45, 65, 8
-    LTEXT           "", 505, 13, 55, 65, 8
-    LTEXT           "", 506, 13, 65, 65, 8
-    LTEXT           "", 507, 13, 75, 65, 8
-    LTEXT           "", 508, 13, 85, 65, 8
-    LTEXT           "", 509, 13, 95, 65, 8
-    RTEXT           "1.", -1, 4, 5, 9, 8
-    RTEXT           "2.", -1, 4, 15, 9, 8
-    RTEXT           "3.", -1, 4, 25, 9, 8
-    RTEXT           "4.", -1, 4, 35, 9, 8
-    RTEXT           "5.", -1, 4, 45, 9, 8
-    RTEXT           "6.", -1, 4, 55, 9, 8
-    RTEXT           "7.", -1, 4, 65, 9, 8
-    RTEXT           "8.", -1, 4, 75, 9, 8
-    RTEXT           "9.", -1, 4, 85, 9, 8
-    RTEXT           "10.", -1, 4, 95, 9, 8
-    RTEXT           "", 510, 82, 5, 20, 8
-    RTEXT           "", 511, 82, 15, 20, 8
-    RTEXT           "", 512, 82, 25, 20, 8
-    RTEXT           "", 513, 82, 35, 20, 8
-    RTEXT           "", 514, 82, 45, 20, 8
-    RTEXT           "", 515, 82, 55, 20, 8
-    RTEXT           "", 516, 82, 65, 20, 8
-    RTEXT           "", 517, 82, 75, 20, 8
-    RTEXT           "", 518, 82, 85, 20, 8
-    RTEXT           "", 519, 82, 95, 20, 8
+    LTEXT           "", 500, 13, 5, 65, 8, NOT WS_GROUP
+    LTEXT           "", 501, 13, 15, 65, 8, NOT WS_GROUP
+    LTEXT           "", 502, 13, 25, 65, 8, NOT WS_GROUP
+    LTEXT           "", 503, 13, 35, 65, 8, NOT WS_GROUP
+    LTEXT           "", 504, 13, 45, 65, 8, NOT WS_GROUP
+    LTEXT           "", 505, 13, 55, 65, 8, NOT WS_GROUP
+    LTEXT           "", 506, 13, 65, 65, 8, NOT WS_GROUP
+    LTEXT           "", 507, 13, 75, 65, 8, NOT WS_GROUP
+    LTEXT           "", 508, 13, 85, 65, 8, NOT WS_GROUP
+    LTEXT           "", 509, 13, 95, 65, 8, NOT WS_GROUP
+    RTEXT           "1.", -1, 4, 5, 9, 8, NOT WS_GROUP
+    RTEXT           "2.", -1, 4, 15, 9, 8, NOT WS_GROUP
+    RTEXT           "3.", -1, 4, 25, 9, 8, NOT WS_GROUP
+    RTEXT           "4.", -1, 4, 35, 9, 8, NOT WS_GROUP
+    RTEXT           "5.", -1, 4, 45, 9, 8, NOT WS_GROUP
+    RTEXT           "6.", -1, 4, 55, 9, 8, NOT WS_GROUP
+    RTEXT           "7.", -1, 4, 65, 9, 8, NOT WS_GROUP
+    RTEXT           "8.", -1, 4, 75, 9, 8, NOT WS_GROUP
+    RTEXT           "9.", -1, 4, 85, 9, 8, NOT WS_GROUP
+    RTEXT           "10.", -1, 4, 95, 9, 8, NOT WS_GROUP
+    RTEXT           "", 510, 82, 5, 20, 8, NOT WS_GROUP
+    RTEXT           "", 511, 82, 15, 20, 8, NOT WS_GROUP
+    RTEXT           "", 512, 82, 25, 20, 8, NOT WS_GROUP
+    RTEXT           "", 513, 82, 35, 20, 8, NOT WS_GROUP
+    RTEXT           "", 514, 82, 45, 20, 8, NOT WS_GROUP
+    RTEXT           "", 515, 82, 55, 20, 8, NOT WS_GROUP
+    RTEXT           "", 516, 82, 65, 20, 8, NOT WS_GROUP
+    RTEXT           "", 517, 82, 75, 20, 8, NOT WS_GROUP
+    RTEXT           "", 518, 82, 85, 20, 8, NOT WS_GROUP
+    RTEXT           "", 519, 82, 95, 20, 8, NOT WS_GROUP
     CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 2, 2, 133, 104
-    LTEXT           "", 520, 108, 5, 26, 8
-    LTEXT           "", 521, 108, 15, 26, 8
-    LTEXT           "", 522, 108, 25, 26, 8
-    LTEXT           "", 523, 108, 35, 26, 8
-    LTEXT           "", 524, 108, 45, 26, 8
-    LTEXT           "", 525, 108, 55, 26, 8
-    LTEXT           "", 526, 108, 65, 26, 8
-    LTEXT           "", 527, 108, 75, 26, 8
-    LTEXT           "", 528, 108, 85, 26, 8
-    LTEXT           "", 529, 108, 95, 26, 8
+    LTEXT           "", 520, 108, 5, 26, 8, NOT WS_GROUP
+    LTEXT           "", 521, 108, 15, 26, 8, NOT WS_GROUP
+    LTEXT           "", 522, 108, 25, 26, 8, NOT WS_GROUP
+    LTEXT           "", 523, 108, 35, 26, 8, NOT WS_GROUP
+    LTEXT           "", 524, 108, 45, 26, 8, NOT WS_GROUP
+    LTEXT           "", 525, 108, 55, 26, 8, NOT WS_GROUP
+    LTEXT           "", 526, 108, 65, 26, 8, NOT WS_GROUP
+    LTEXT           "", 527, 108, 75, 26, 8, NOT WS_GROUP
+    LTEXT           "", 528, 108, 85, 26, 8, NOT WS_GROUP
+    LTEXT           "", 529, 108, 95, 26, 8, NOT WS_GROUP
 END
 
 /* ------------------------------------------------------------------ */
@@ -168,11 +168,11 @@ BEGIN
     PUSHBUTTON      "", IDC_REG_ENTERCODE, 6, 112, 50, 14, BS_CENTER | WS_TABSTOP
     PUSHBUTTON      "", IDC_REG_REGISTER, 110, 112, 50, 14, BS_CENTER | WS_TABSTOP
     PUSHBUTTON      "", IDOK, 162, 112, 50, 14, BS_CENTER | WS_TABSTOP | WS_DISABLED
-    CTEXT           "", IDC_REG_TEXT, 7, 4, 204, 68
-    CTEXT           "", IDC_REG_DAYS, 6, 76, 205, 8
-    CTEXT           "", IDC_REG_SECONDS, 6, 88, 206, 8
+    CTEXT           "", IDC_REG_TEXT, 7, 4, 204, 68, NOT WS_GROUP
+    CTEXT           "", IDC_REG_DAYS, 6, 76, 205, 8, NOT WS_GROUP
+    CTEXT           "", IDC_REG_SECONDS, 6, 88, 206, 8, NOT WS_GROUP
     CTEXT           "http://sorcerersoft.com/lines98/register.htm", 12321,
-                    5, 100, 208, 8
+                    5, 100, 208, 8, NOT WS_GROUP
 END
 
 /* ------------------------------------------------------------------ */
@@ -189,9 +189,9 @@ BEGIN
     EDITTEXT        IDC_CODE_NAME, 36, 8, 80, 12, ES_AUTOHSCROLL
     EDITTEXT        IDC_CODE_EMAIL, 36, 28, 80, 12, ES_AUTOHSCROLL
     EDITTEXT        IDC_CODE_CODE, 36, 48, 80, 12, ES_AUTOHSCROLL
-    RTEXT           "", IDC_CODE_LABEL0, 4, 10, 28, 8
-    RTEXT           "", IDC_CODE_LABEL1, 4, 30, 28, 8
-    RTEXT           "", IDC_CODE_LABEL2, 4, 50, 28, 8
+    RTEXT           "", IDC_CODE_LABEL0, 4, 10, 28, 8, NOT WS_GROUP
+    RTEXT           "", IDC_CODE_LABEL1, 4, 30, 28, 8, NOT WS_GROUP
+    RTEXT           "", IDC_CODE_LABEL2, 4, 50, 28, 8, NOT WS_GROUP
 END
 
 /* ------------------------------------------------------------------ */
@@ -213,10 +213,10 @@ BEGIN
     AUTOCHECKBOX    "", IDC_OPT_AUTOLOAD, 176, 108, 68, 12, WS_TABSTOP
     AUTOCHECKBOX    "", IDC_OPT_AUTOSAVE, 176, 122, 68, 12, WS_TABSTOP
     GROUPBOX        "", IDC_OPT_GROUP2, 4, 4, 108, 64, WS_GROUP
-    LTEXT           "", IDC_OPT_LABEL0, 12, 16, 68, 8
-    LTEXT           "", IDC_OPT_LABEL1, 12, 28, 68, 8
-    LTEXT           "", IDC_OPT_LABEL2, 12, 40, 68, 8
-    LTEXT           "", IDC_OPT_LABEL3, 12, 52, 68, 8
+    LTEXT           "", IDC_OPT_LABEL0, 12, 16, 68, 8, NOT WS_GROUP
+    LTEXT           "", IDC_OPT_LABEL1, 12, 28, 68, 8, NOT WS_GROUP
+    LTEXT           "", IDC_OPT_LABEL2, 12, 40, 68, 8, NOT WS_GROUP
+    LTEXT           "", IDC_OPT_LABEL3, 12, 52, 68, 8, NOT WS_GROUP
     EDITTEXT        IDC_OPT_SPEED0, 81, 14, 18, 12, ES_NUMBER
     EDITTEXT        IDC_OPT_SPEED1, 81, 26, 18, 12, ES_NUMBER
     EDITTEXT        IDC_OPT_SPEED2, 81, 38, 18, 12, ES_NUMBER
@@ -236,10 +236,10 @@ BEGIN
     PUSHBUTTON      ">", IDC_OPT_PLAY3, 152, 118, 12, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
     PUSHBUTTON      "", IDC_OPT_SNDLOAD, 176, 72, 68, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
     PUSHBUTTON      "", IDC_OPT_SNDSAVE, 176, 88, 68, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
-    LTEXT           "%", -1, 102, 16, 8, 8
-    LTEXT           "%", -1, 102, 28, 8, 8
-    LTEXT           "%", -1, 102, 40, 8, 8
-    LTEXT           "%", -1, 102, 52, 8, 8
+    LTEXT           "%", -1, 102, 16, 8, 8, NOT WS_GROUP
+    LTEXT           "%", -1, 102, 28, 8, 8, NOT WS_GROUP
+    LTEXT           "%", -1, 102, 40, 8, 8, NOT WS_GROUP
+    LTEXT           "%", -1, 102, 52, 8, 8, NOT WS_GROUP
     PUSHBUTTON      "Language", IDC_OPT_LANGUAGE, 5, 140, 68, 15, BS_CENTER | WS_TABSTOP
 END
 
@@ -289,7 +289,7 @@ BEGIN
     /* Cancel is created first so it receives initial focus, matching original. */
     PUSHBUTTON      "", IDCANCEL, 64, 44, 50, 14, BS_CENTER | WS_TABSTOP
     PUSHBUTTON      "", IDOK, 6, 44, 50, 14, BS_CENTER | WS_TABSTOP
-    CTEXT           "", IDC_MSG_TEXT, 2, 4, 116, 36
+    CTEXT           "", IDC_MSG_TEXT, 2, 4, 116, 36, NOT WS_GROUP
 END
 
 /* Common Controls v6 manifest, matching the original executable. */

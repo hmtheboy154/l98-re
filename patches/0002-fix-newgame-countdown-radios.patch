@@ -1,4 +1,4 @@
-Subject: [PATCH 2/5] Fix New Game Parameters countdown radios and Cancel mutation
+Subject: [PATCH 2/6] Fix New Game Parameters countdown radios and Cancel mutation
 
 In the original binary (0x404370, 0x404550..0x40466f):
 1. Clicking Cancel or pressing Escape still overwrote game parameter globals.
@@ -10,7 +10,7 @@ Only apply changes on IDOK and store the actual 0/1/2 indices.
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
-@@ -501,19 +501,15 @@
+@@ -490,19 +490,15 @@
              EnableCountdownRadios(dlg, on);
              return FALSE;
          }
@@ -39,7 +39,7 @@ diff --git a/src/dialogs.cpp b/src/dialogs.cpp
  
              g_countdown = (IsDlgButtonChecked(dlg, IDC_NG_COUNTDOWN) == BST_CHECKED);
  
-@@ -522,15 +518,20 @@
+@@ -511,15 +507,20 @@
                  val = -val;
              g_turnTimer = val;
  

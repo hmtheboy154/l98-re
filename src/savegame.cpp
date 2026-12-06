@@ -121,7 +121,9 @@ bool SaveGameToFile(const char *path)
     buf[p++] = (unsigned char)g_timeCoeff;
     buf[p++] = (unsigned char)g_startTimeIdx;
 
-    unsigned short elapsed16 = (unsigned short)(GetElapsedSeconds() & 0xffff);
+    /* Original 0x406e50 writes DAT_0041e28c (g_memSave.elapsed) directly without
+       calling GetElapsedSeconds(). See patches/0006-fix-l98-save-elapsed-time.patch. */
+    unsigned short elapsed16 = (unsigned short)(g_memSave.elapsed & 0xffff);
     memcpy(buf + p, &elapsed16, 2); p += 2;
 
     for (int i = 0; i < BOARD_CELLS; ++i)
@@ -290,7 +292,9 @@ static bool ChooseSaveLoadPath(HWND owner, bool save, char *outPath, int outSize
     ofn.nMaxFile = sizeof(file);
     ofn.lpstrInitialDir = g_baseDir[0] ? g_baseDir : NULL;
     ofn.lpstrTitle = L(save ? 0x4a : 0x49);
-    ofn.Flags = save ? (OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT)
+    /* Original 0x408d10 uses 0x804 (OFN_PATHMUSTEXIST | OFN_HIDEREADONLY) on save.
+       See patches/0006-fix-l98-save-elapsed-time.patch. */
+    ofn.Flags = save ? (OFN_PATHMUSTEXIST | OFN_HIDEREADONLY)
                      : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY);
     ofn.lpstrDefExt = "l98";
 

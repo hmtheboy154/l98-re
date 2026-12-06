@@ -185,8 +185,9 @@ static void GetPair(const IniMap &ini, const char *key, int &a, int &b)
     if (!v) return;
     const char *p = v->c_str();
     a = atoi(p);
-    const char *comma = strchr(p, ',');
-    if (comma) b = atoi(comma + 1);
+    /* Original 0x4018a0 normalizes ',' to '*' and 0x401630 splits on '*'. */
+    const char *sep = strpbrk(p, ",*");
+    if (sep) b = atoi(sep + 1);
 }
 
 /* 0x4016f0: frame lists in skin.ini are 1-based -> subtract 1 for 0-based sprite index */
@@ -198,11 +199,11 @@ static std::vector<int> GetFrameList1Based(const IniMap &ini, const char *key)
     const char *p = v->c_str();
     while (*p)
     {
-        while (*p && (*p == ',' || *p == ' ' || *p == '\t')) ++p;
+        while (*p && (*p == ',' || *p == '*' || *p == ' ' || *p == '\t')) ++p;
         if (!*p) break;
         int n = atoi(p);
         out.push_back(n - 1);
-        while (*p && *p != ',') ++p;
+        while (*p && *p != ',' && *p != '*') ++p;
     }
     return out;
 }

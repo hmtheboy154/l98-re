@@ -1,4 +1,4 @@
-Subject: [PATCH 3/5] Clamp minimum destruction bonus to 1 for SameGame 2-ball clears
+Subject: [PATCH 3/6] Clamp minimum destruction bonus to 1 for SameGame 2-ball clears
 
 In the original binary (0x402da0 / 0x403ad0), hidden SameGame mode (gameType >= 10)
 calls AnimateDestruction(count - 2) for any connected cluster of size > 1. When

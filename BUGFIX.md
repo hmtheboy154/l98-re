@@ -20,7 +20,8 @@ git apply patches/0001-fix-squares-row-loop-scoring.patch
 git apply patches/0001-fix-squares-row-loop-scoring.patch \
           patches/0002-fix-newgame-countdown-radios.patch \
           patches/0003-fix-samegame-two-ball-score.patch \
-          patches/0004-fix-soundset-save-dialog.patch
+          patches/0004-fix-soundset-save-dialog.patch \
+          patches/0006-fix-l98-save-elapsed-time.patch
 
 # Or apply every patch including the .l98 counter fix
 git apply patches/*.patch
@@ -101,3 +102,19 @@ git apply -R patches/<file>.patch
 - **Compatibility warning**: Changes `.l98` bytes `[3]` and `[4]` handling
   relative to the original 2004 executable. Omit this patch if strict
   counter interoperability with the original `.exe` is required.
+
+### `patches/0006-fix-l98-save-elapsed-time.patch`
+- **Target**: `src/savegame.cpp` (`SaveGameToFile` `0x406e50`, `ChooseSaveLoadPath` `0x408d10`)
+- **Original bug**:
+  1. `SaveGameToFile` (`0x406e50`) writes `DAT_0041e28c` (`g_memSave.elapsed`,
+     only updated by in-memory `Ctrl+S` at `0x406260`) directly to `.l98` bytes
+     `[22..23]` instead of calling `GetElapsedSeconds()` (`0x402340`). Unless
+     the player pressed `Ctrl+S` first, saving to a `.l98` file writes `00:00:00`
+     (or a stale `Ctrl+S` time) for the elapsed clock.
+  2. `ChooseSaveLoadPath` (`0x408d10`) uses `Flags = 0x804`
+     (`OFN_PATHMUSTEXIST | OFN_HIDEREADONLY`) when saving a `.l98` file without
+     `OFN_OVERWRITEPROMPT`.
+- **Fix**: Calls `GetElapsedSeconds()` when writing `.l98` bytes `[22..23]` and
+  adds `OFN_OVERWRITEPROMPT` to the Save Game dialog.
+- **Compatibility**: Preserves the 105-byte `.l98` binary layout (loads cleanly
+  in both the original 2004 executable and the reconstructed build).

@@ -125,7 +125,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 return 0;
             }
             if (registeredNow)
-                SetWindowTextA(hwnd, g_proMode ? "Lines 98 Pro" : "Lines 98");
+                SetWindowTextA(hwnd, "Lines 98"); /* 0x403ad0 uses s_Lines_98_0041150c */
         }
         return 0;
 

@@ -36,17 +36,6 @@ static void CenterDialog(HWND dlg)
     MoveWindow(dlg, x, y, w, h, TRUE);
 }
 
-static void CenterDialogScreen(HWND dlg)
-{
-    RECT dw;
-    GetWindowRect(dlg, &dw);
-    int w = dw.right - dw.left;
-    int h = dw.bottom - dw.top;
-    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-    int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-    MoveWindow(dlg, x, y, w, h, TRUE);
-}
-
 static HCURSOR LoadHandCursor()
 {
     HCURSOR c = LoadCursorA(g_hInst, MAKEINTRESOURCEA(IDC_URLHAND));
@@ -585,8 +574,6 @@ BOOL CALLBACK MessageDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
 /* ------------------------------------------------------------------ */
 static const char *kRegisterUrl = "http://sorcerersoft.com/lines98/register.htm";
 static int  s_reminderTicks = 0; /* counts up to 5 (starts at 3 for russian.txt 0x968) */
-static RECT s_reminderRect;
-static bool s_reminderRectValid = false;
 static bool s_enterCodeResult = false;
 
 BOOL CALLBACK RegisterDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -599,9 +586,7 @@ BOOL CALLBACK RegisterDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
         DebugLog("RegisterDlgProc init");
         g_dialogPause = 1;
         s_urlHot = false;
-        CenterDialogScreen(dlg);
-        GetWindowRect(dlg, &s_reminderRect);
-        s_reminderRectValid = true;
+        /* IDD_REGISTER carries DS_CENTER in its template; 0x408280 does not call CenterDialog. */
 
         SetText(dlg, IDOK, L(0x1a));
         SetText(dlg, IDC_REG_TEXT, L(0x16));
@@ -721,19 +706,7 @@ BOOL CALLBACK EnterCodeDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
     {
     case WM_INITDIALOG:
         g_dialogPause = 1;
-        if (s_reminderRectValid)
-        {
-            RECT dw;
-            GetWindowRect(dlg, &dw);
-            int w = dw.right - dw.left, h = dw.bottom - dw.top;
-            int x = s_reminderRect.left + ((s_reminderRect.right - s_reminderRect.left) - w) / 2;
-            int y = s_reminderRect.top + ((s_reminderRect.bottom - s_reminderRect.top) - h) / 2;
-            MoveWindow(dlg, x, y, w, h, TRUE);
-        }
-        else
-        {
-            CenterDialogScreen(dlg);
-        }
+        /* IDD_ENTERCODE carries DS_CENTER in its template; 0x408280 does not call CenterDialog. */
         SetWindowTextA(dlg, L(0x14));
         SetText(dlg, IDOK, L(0x51));
         SetText(dlg, IDC_CODE_LABEL0, L(0x1b));
@@ -742,7 +715,9 @@ BOOL CALLBACK EnterCodeDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
         return TRUE;
 
     case WM_COMMAND:
-        if (LOWORD(wParam) == IDOK)
+        /* 0x408280: both IDOK (1) and IDCANCEL (2, Escape/close) run the same
+           registration check; empty/invalid input triggers 0x4088c0's Wrong Code exit. */
+        if (LOWORD(wParam) == IDOK || LOWORD(wParam) == IDCANCEL)
         {
             char name[100], email[100], code[100];
             name[0] = email[0] = code[0] = 0;
@@ -752,13 +727,6 @@ BOOL CALLBACK EnterCodeDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam)
 
             s_enterCodeResult = SaveRegistration(name, email, code);
             EndDialog(dlg, IDOK);
-            g_dialogPause = 2;
-            return TRUE;
-        }
-        if (LOWORD(wParam) == IDCANCEL)
-        {
-            s_enterCodeResult = false;
-            EndDialog(dlg, IDCANCEL);
             g_dialogPause = 2;
             return TRUE;
         }
@@ -825,10 +793,8 @@ bool ShowRegisterFlow(HWND owner, bool &outRegisteredNow)
         return true;  /* Continue */
 
     s_enterCodeResult = false;
-    INT_PTR er = DialogBoxParamA(g_hInst, MAKEINTRESOURCEA(IDD_ENTERCODE), owner,
-                                 EnterCodeDlgProc, 0);
-    if (er == IDCANCEL)
-        return false;
+    DialogBoxParamA(g_hInst, MAKEINTRESOURCEA(IDD_ENTERCODE), owner,
+                    EnterCodeDlgProc, 0);
 
     if (!s_enterCodeResult)
     {
