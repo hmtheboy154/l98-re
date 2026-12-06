@@ -1,11 +1,11 @@
 /*
  * main.cpp - WinMain, main window procedure, menu wiring
  *
- * Original: 0x403490 (WinMain), 0x403ad0 (WndProc), 0x406400 (save
- * config on exit), 0x4067a0 (load config at startup).
+ * Original: 0x403490 (WinMain), 0x403ad0 (WndProc), 0x402240 (cleanup).
  */
 #include "lines98.h"
 #include "resource.h"
+#include <mmsystem.h>
 #include <cstdio>
 #include <cstring>
 #include <cstdarg>
@@ -14,8 +14,11 @@
 HINSTANCE g_hInst = NULL;
 HWND      g_hWnd = NULL;
 bool      g_running = false;
+char      g_baseDir[1024] = "";
 
-static bool s_debug = false;
+static bool   s_debug = false;
+static HACCEL s_accel = NULL;
+static bool   s_exitFromReminder = false;
 
 void DebugLog(const char *fmt, ...)
 {
@@ -30,9 +33,6 @@ void DebugLog(const char *fmt, ...)
     fclose(f);
 }
 
-static HACCEL s_accel = NULL;
-static bool   s_classRegistered = false;
-
 static const char *kClassName = "Lines98Window";
 
 /* ------------------------------------------------------------------ */
@@ -41,13 +41,14 @@ static const char *kClassName = "Lines98Window";
 static void SetupMenuLabels(HWND hwnd)
 {
     HMENU menu = GetMenu(hwnd);
-    DebugLog("SetupMenuLabels menu=%p lang0=%s lang53=%s", (void *)menu,
-             L(0x35), L(0x36));
+    DebugLog("SetupMenuLabels menu=%p lang53=%s", (void *)menu, L(0x35));
     if (!menu) return;
 
-    ModifyMenuA(menu, 0, MF_BYPOSITION | MF_STRING, 0, L(0x35)); /* File */
-    ModifyMenuA(menu, 1, MF_BYPOSITION | MF_STRING, 0, L(0x3b)); /* Game */
-    ModifyMenuA(menu, 2, MF_BYPOSITION | MF_STRING, 0, L(0x42)); /* Help */
+    ModifyMenuA(menu, 0, MF_BYPOSITION | MF_STRING, (UINT_PTR)-1, L(0x35)); /* &File */
+    ModifyMenuA(menu, 1, MF_BYPOSITION | MF_STRING, (UINT_PTR)-1, L(0x3b)); /* &Game */
+    ModifyMenuA(menu, 2, MF_BYPOSITION | MF_STRING, (UINT_PTR)-1, L(0x42)); /* &Help */
+    /* Original 0x403490 passes 0x400 (MF_BYPOSITION | MF_STRING) without MF_HELP,
+       which clears the resource's HELP flag and keeps High Scores left-aligned. */
     ModifyMenuA(menu, 3, MF_BYPOSITION | MF_STRING, IDM_LEADERS, L(0x46));
 
     HMENU file = GetSubMenu(menu, 0);
@@ -80,6 +81,23 @@ static void SetupMenuLabels(HWND hwnd)
     }
 }
 
+/* 0x402240: shutdown timers, GDI resources, config save and quit */
+static bool s_cleanedUp = false;
+
+static void CleanupAndQuit(HWND hwnd)
+{
+    if (s_cleanedUp) return;
+    s_cleanedUp = true;
+    KillTimer(hwnd, 1);
+    KillTimer(hwnd, 2);
+    if (!s_exitFromReminder)
+        SaveConfig();
+    ShutdownRenderer();
+    if (s_accel) { DestroyAcceleratorTable(s_accel); s_accel = NULL; }
+    g_hWnd = NULL;
+    PostQuitMessage(0);
+}
+
 /* ------------------------------------------------------------------ */
 /* Window procedure (0x403ad0)                                         */
 /* ------------------------------------------------------------------ */
@@ -89,55 +107,26 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     {
     case WM_CREATE:
         g_hWnd = hwnd;
-        DebugLog("WM_CREATE lang=%d skin=%s", (int)g_languageLoaded, g_skinPath.c_str());
-        if (!g_languageLoaded)
-            return -1;
-
-        if (!LoadSkin(g_skinPath.c_str()))
-        {
-            DebugLog("WM_CREATE: LoadSkin failed");
-            return -1;
-        }
-        DebugLog("WM_CREATE: skin ok %dx%d ball %dx%d", g_skin.bkgW, g_skin.bkgH,
-                 g_skin.ballW, g_skin.ballH);
-
+        DebugLog("WM_CREATE lang=%d reg=%d", (int)g_languageLoaded, (int)g_registered);
         if (!InitRenderer(hwnd))
         {
             DebugLog("WM_CREATE: InitRenderer failed");
             return -1;
         }
+        if (!g_languageLoaded)
+            return 0;
 
-        /* Size the window to the skin's background. */
+        if (!LoadRegistration())
         {
-            RECT rc = { 0, 0, g_skin.bkgW, g_skin.bkgH };
-            AdjustWindowRectEx(&rc, (DWORD)GetWindowLongA(hwnd, GWL_STYLE), TRUE,
-                               (DWORD)GetWindowLongA(hwnd, GWL_EXSTYLE));
-            SetWindowPos(hwnd, NULL, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
-                         SWP_NOMOVE | SWP_NOZORDER);
+            bool registeredNow = false;
+            if (!ShowRegisterFlow(hwnd, registeredNow))
+            {
+                s_exitFromReminder = true;
+                return 0;
+            }
+            if (registeredNow)
+                SetWindowTextA(hwnd, g_proMode ? "Lines 98 Pro" : "Lines 98");
         }
-
-        SetupMenuLabels(hwnd);
-        SetWindowTextA(hwnd, g_registered ? "Lines 98" : "Lines 98 - Unregistered");
-        DebugLog("WM_CREATE done");
-
-        {
-            static const ACCEL kAccel[] = {
-                { 0x11, 0x73, IDM_EXIT }, /* lowercase 's' == VK_F4 */
-                { 0x09, 'B',  IDM_STEPBACK },
-                { 0x09, 'N',  IDM_NEW },
-                { 0x09, 'L',  IDM_LOADGAME },
-                { 0x09, 'S',  IDM_SAVEGAME },
-                { 0x09, 'E',  IDM_ENDGAME },
-                { 0x09, 'O',  IDM_OPTIONS },
-                { 0x11, 'S',  IDM_SAVE },
-                { 0x11, 'L',  IDM_LOAD },
-                { 0x91, 'N',  IDM_NEWPARAM }
-            };
-            s_accel = CreateAcceleratorTableA((LPACCEL)kAccel,
-                                              sizeof(kAccel) / sizeof(kAccel[0]));
-        }
-        SetTimer(hwnd, 1, 60, NULL);
-        SetTimer(hwnd, 2, 100, NULL);
         return 0;
 
     case WM_PAINT:
@@ -145,52 +134,46 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
             if (dc && g_memDC)
-            {
-                RECT rc;
-                GetClientRect(hwnd, &rc);
-                BitBlt(dc, 0, 0, rc.right, rc.bottom, g_memDC, 0, 0, SRCCOPY);
-            }
+                BitBlt(dc, 0, 0, g_skin.bkgW, g_skin.bkgH, g_memDC, 0, 0, SRCCOPY);
             EndPaint(hwnd, &ps);
         }
         return 0;
 
-    case WM_ERASEBKGND:
-        return 1;
+    case WM_ACTIVATE:
+        /* 0x403ad0: 1 while inactive/dialog open, 2 when reactivated */
+        g_dialogPause = (LOWORD(wParam) != 0) ? 2 : 1;
+        return 0;
 
     case WM_LBUTTONDOWN:
         OnBoardClick((int)(short)LOWORD(lParam), (int)(short)HIWORD(lParam));
         return 0;
 
-    case WM_RBUTTONDOWN:
-        if (g_hasSelection)
-        {
-            DrawCell(g_selX, g_selY, g_board[g_selY * BOARD_W + g_selX], 0);
-            g_hasSelection = false;
-            Present();
-        }
-        return 0;
-
     case WM_TIMER:
         if (wParam == 1)
         {
-            if (g_hasSelection && g_gameActive && !g_paused)
+            if (g_hasSelection)
             {
                 int n = (int)g_skin.ballSelected.size();
                 if (n > 0)
                 {
-                    g_selFrame = (g_selFrame + 1) % n;
+                    ++g_selFrame;
+                    if (g_selFrame >= n) g_selFrame = 0;
+                    /* 0x403ad0: play jump sound on last frame if speedJump > 0, with SND_ASYNC|SND_NOSTOP */
                     if (g_selFrame == n - 1 && g_speedJump > 0)
-                        PlaySoundFile(g_sndJump);
-                    DrawSelectionFrame();
-                    Present();
+                        PlayGameSound('j', SND_ASYNC | SND_NOSTOP);
+                    DrawCell(g_selX, g_selY, g_selColor, g_skin.ballSelected[g_selFrame]);
                 }
+            }
+            if (g_dialogPause == 2)
+            {
+                g_dialogPause = 0;
+                NoteGameAction();
             }
             return 0;
         }
         if (wParam == 2)
         {
-            TickGameClock();
-            CheckIdleTimer();
+            CheckTurnTimer();
             return 0;
         }
         break;
@@ -208,36 +191,38 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             return 0;
 
         case IDM_SKIN:
-            ChooseSkinFile(hwnd);
+            {
+                char skinFile[1024];
+                if (ChooseSkinFile(hwnd, skinFile, sizeof(skinFile)))
+                {
+                    if (LoadSkin(skinFile))
+                        DrawEverything();
+                }
+            }
             return 0;
 
         case IDM_OPTIONS:
             ShowOptions(hwnd);
-            DrawEverything();
             return 0;
 
         case IDM_EXIT:
-            DestroyWindow(hwnd);
+            CleanupAndQuit(hwnd);
             return 0;
 
         case IDM_NEWPARAM:
             if (ShowNewGameDialog(hwnd))
-                NewGame(false);
+                NewGame();
             return 0;
 
         case IDM_NEW:
-            if (g_gameActive && g_elapsed >= 60)
-            {
-                g_dialogMessage = L(0x4e);
-                if (DialogBoxParamA(g_hInst, MAKEINTRESOURCEA(IDD_MESSAGE), hwnd,
-                                    MessageDlgProc, 0) != IDOK)
-                    return 0;
-            }
-            NewGame(false);
+            /* 0x403ad0: confirm only if elapsed >= 61 seconds (0x3d) */
+            if (GetElapsedSeconds() < 61 || ShowConfirmDialog(hwnd, 0))
+                NewGame();
             return 0;
 
         case IDM_STEPBACK:
-            StepBack();
+            if (g_snapshot.valid)
+                StepBack();
             return 0;
 
         case IDM_SAVEGAME:
@@ -245,18 +230,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             return 0;
 
         case IDM_LOADGAME:
-            LoadGameFromMemory();
+            LoadGameEntry("*");
             return 0;
 
         case IDM_ENDGAME:
-            g_dialogMessage = L(0x4e);
-            if (DialogBoxParamA(g_hInst, MAKEINTRESOURCEA(IDD_MESSAGE), hwnd,
-                                MessageDlgProc, 0) == IDOK)
-                EndGame();
+            /* 0x403ad0: IDM_ENDGAME jumps directly to EndGame without confirmation */
+            EndGame();
             return 0;
 
         case IDM_HELP:
-            WinHelpA(hwnd, "lines98.hlp", HELP_CONTENTS, 0);
+            WinHelpA(hwnd, "lines98.hlp", HELP_CONTEXT, 1);
             return 0;
 
         case IDM_HOWTO:
@@ -270,26 +253,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         case IDM_LEADERS:
             LoadLeaders();
             ShowLeaders(hwnd);
+            DrawHighScore();
             return 0;
         }
         break;
 
-    case WM_CLOSE:
-        if (g_autoSave && g_gameActive)
-            SaveGameToFile("autosave.l98");
-        DestroyWindow(hwnd);
-        return 0;
-
     case WM_DESTROY:
-        KillTimer(hwnd, 1);
-        KillTimer(hwnd, 2);
-        if (g_autoSave && g_gameActive)
-            SaveGameToFile("autosave.l98");
-        SaveConfig();
-        ShutdownRenderer();
-        if (s_accel) { DestroyAcceleratorTable(s_accel); s_accel = NULL; }
-        g_hWnd = NULL;
-        PostQuitMessage(0);
+        CleanupAndQuit(hwnd);
         return 0;
     }
 
@@ -305,28 +275,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     (void)hPrevInstance;
 
     g_hInst = hInstance;
-    s_debug = getenv("LINES98_DEBUG") != NULL;
+    s_debug = (getenv("LINES98_DEBUG") != NULL);
     DebugLog("WinMain start");
-    LoadConfig();
-    DebugLog("config: skin=%s type=%d balls=%d reg=%d", g_skinPath.c_str(),
-             g_gameType, g_newBalls, (int)g_registered);
-    LoadLeaders();
-
-    if (lpCmdLine && _stricmp(lpCmdLine, "SelectLang") == 0)
-        SelectLanguageFile(NULL);
-
-    if (!EnsureLanguage())
-    {
-        MessageBoxA(NULL, "Unable to open Language File \"lang.txt\"!!!",
-                    "Lines 98 Fatal Error!!!", MB_ICONERROR);
-        return 1;
-    }
 
     WNDCLASSA wc;
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
-    wc.hIcon = LoadIconA(NULL, IDI_APPLICATION);
+    wc.hIcon = LoadIconA(hInstance, MAKEINTRESOURCEA(IDI_MAINICON));
+    if (!wc.hIcon) wc.hIcon = LoadIconA(NULL, IDI_APPLICATION);
     wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)GetStockObject(GRAY_BRUSH);
     wc.lpszClassName = kClassName;
@@ -334,41 +291,118 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     if (!RegisterClassA(&wc))
         return 0;
-    s_classRegistered = true;
 
-    RECT rc = { 0, 0, 410, 461 };
-    AdjustWindowRectEx(&rc, WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, TRUE, 0);
+    GetCurrentDirectoryA(sizeof(g_baseDir), g_baseDir);
+    SetLastError(0);
 
+    std::string cmdArg = lpCmdLine ? lpCmdLine : "";
+    if (strcmp(cmdArg.c_str(), "SelectLang") == 0)
+    {
+        SelectLanguageFile(NULL);
+        cmdArg.erase();
+    }
+
+    LoadConfig();
+    DebugLog("config: skin=%s type=%d balls=%d timer=%d reg=%d",
+             g_skinPath.c_str(), g_gameType, g_newBalls, g_turnTimer, (int)g_registered);
+
+    std::string windowTitle = "Lines 98";
+    if (!LoadRegistration())
+        windowTitle += " - Unregistered";
+    else if (g_proMode)
+        windowTitle += " Pro";
+
+    s_exitFromReminder = false;
     HWND hwnd = CreateWindowExA(
-        0, kClassName, "Lines 98",
+        0, kClassName, windowTitle.c_str(),
         WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT,
-        rc.right - rc.left, rc.bottom - rc.top,
+        g_winX, g_winY,
+        GetFrameExtraW(), GetFrameExtraH(),
         NULL, NULL, hInstance, NULL);
 
-    if (!hwnd)
-        return 0;
-
-    /* Original 0x403ad0 shows the shareware reminder during WM_CREATE,
-       before the main window becomes visible.  Do the same so the modal
-       dialog is not stacked underneath the game window. */
-    DebugLog("WinMain: reminder, reg=%d", (int)g_registered);
-    if (!g_registered && !ShowRegisterReminder(hwnd))
+    if (!hwnd || s_exitFromReminder)
     {
-        DebugLog("WinMain: reminder exit");
-        DestroyWindow(hwnd);
+        if (hwnd)
+        {
+            ShutdownRenderer();
+            DestroyWindow(hwnd);
+        }
         return 0;
     }
-    DebugLog("WinMain: reminder done");
 
+    if (!g_languageLoaded)
+    {
+        MessageBoxA(hwnd, "Unable to open Language File \"lang.txt\"!!!",
+                    "Lines 98 Fatal Error!!!", MB_ICONERROR);
+        ShutdownRenderer();
+        DestroyWindow(hwnd);
+        return 1;
+    }
+
+    /* 0x403490: command line arg (if not SelectLang) overrides configured skin path */
+    const char *initialSkin = cmdArg.empty() ? g_skinPath.c_str() : cmdArg.c_str();
+    if (!LoadSkin(initialSkin))
+    {
+        char chosen[1024];
+        if (!ChooseSkinFile(hwnd, chosen, sizeof(chosen)) || !LoadSkin(chosen))
+        {
+            MessageBoxA(hwnd, L(0x0d), L(1), MB_ICONERROR);
+            ShutdownRenderer();
+            DestroyWindow(hwnd);
+            return 1;
+        }
+    }
+
+    /* Build the exact original accelerator table at runtime so Alt+F4 (0x73)
+       is never mis-normalized under Wine. */
+    {
+        static const ACCEL kAccel[] = {
+            { FVIRTKEY | FALT,     VK_F4, IDM_EXIT },
+            { FVIRTKEY | FCONTROL, 'B',   IDM_STEPBACK },
+            { FVIRTKEY | FCONTROL, 'N',   IDM_NEW },
+            { FVIRTKEY | FCONTROL, 'L',   IDM_LOADGAME },
+            { FVIRTKEY | FCONTROL, 'S',   IDM_SAVEGAME },
+            { FVIRTKEY | FCONTROL, 'E',   IDM_ENDGAME },
+            { FVIRTKEY | FCONTROL, 'O',   IDM_OPTIONS },
+            { FVIRTKEY | FALT,     'S',   IDM_SAVE },
+            { FVIRTKEY | FALT,     'L',   IDM_LOAD },
+            { FVIRTKEY | FALT,     'N',   IDM_NEWPARAM }
+        };
+        s_accel = CreateAcceleratorTableA((LPACCEL)kAccel,
+                                          sizeof(kAccel) / sizeof(kAccel[0]));
+    }
+
+    /* 0x403490: seed RNG from SYSTEMTIME (wHour * wMinute + wSecond + wMilliseconds) */
+    {
+        SYSTEMTIME st;
+        GetSystemTime(&st);
+        SeedRng((unsigned int)st.wHour * (unsigned int)st.wMinute +
+                (unsigned int)st.wSecond + (unsigned int)st.wMilliseconds);
+    }
+
+    SetupMenuLabels(hwnd);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
 
-    if (g_autoLoad &&
-        GetFileAttributesA("autosave.l98") != INVALID_FILE_ATTRIBUTES)
-        LoadGameFromFile("autosave.l98");
+    if (g_autoLoad)
+        LoadGameEntry("*");
     else
-        NewGame(false);
+        NewGame();
+
+    UpdateJumpTimer();
+    SetTimer(hwnd, 2, 100, NULL);
+
+    /* 0x403490: warn if display color depth is below 15 bpp */
+    {
+        int bpp = g_wndDC ? GetDeviceCaps(g_wndDC, BITSPIXEL) : 32;
+        if (bpp < 15)
+        {
+            char warn[512];
+            _snprintf(warn, sizeof(warn), L(0x0e), bpp);
+            warn[sizeof(warn) - 1] = 0;
+            MessageBoxA(hwnd, warn, L(0), MB_ICONWARNING);
+        }
+    }
 
     g_running = true;
 
@@ -376,16 +410,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     while (GetMessageA(&msg, NULL, 0, 0) > 0)
     {
         if (s_accel && TranslateAcceleratorA(hwnd, s_accel, &msg))
-        {
-            DebugLog("accelerator msg=%04x wparam=%04x", msg.message, msg.wParam);
             continue;
-        }
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
 
     g_running = false;
-    if (s_classRegistered)
-        UnregisterClassA(kClassName, hInstance);
     return (int)msg.wParam;
 }

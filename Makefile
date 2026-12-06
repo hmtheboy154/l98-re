@@ -11,7 +11,7 @@ CXX      = i686-w64-mingw32-g++
 RC       = i686-w64-mingw32-windres
 CXXFLAGS ?= -O2 -Wall -Wextra -Wno-unused-parameter -fno-exceptions -fno-rtti
 LDFLAGS  ?= -mwindows -static -static-libgcc -static-libstdc++
-LIBS     ?= -lwinmm -lcomctl32 -lshell32 -ladvapi32 -lgdi32 -luser32
+LIBS     ?= -lwinmm -lcomdlg32 -lcomctl32 -lshell32 -ladvapi32 -lgdi32 -luser32
 
 SRC := $(wildcard src/*.cpp)
 OBJ := $(patsubst src/%.cpp,build/%.o,$(SRC))

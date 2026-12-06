@@ -1,12 +1,13 @@
 /*
- * skin.cpp - .skn (RAR) extraction and skin.ini parsing
+ * skin.cpp - .skn (RAR) extraction, cache cleanup and skin.ini parsing
  *
- * Original: 0x4018a0 (LoadSkin), 0x4061b0 (RAR extraction),
- *           0x401630/0x4016f0 (ini number/list parsing).
+ * Original: 0x4015a0..0x401840 (ini & cache helpers), 0x4018a0 (LoadSkin),
+ *           0x4061b0 (RAR extraction), 0x408e20 (open skin dialog).
  *
- * A skin is a RAR archive containing BMP sprite sheets and skin.ini.
- * The game extracts it into the current directory using unrar.dll and
- * records the archive name plus file list in a file called "cache".
+ * A skin is a RAR archive containing BMP sprite sheets (plus optional mask
+ * bitmaps specified as "sprite.bmp+mask.bmp") and skin.ini.  The game
+ * extracts it into the current directory via unrar.dll, deletes previously
+ * cached bitmaps listed in "cache", and writes the new "cache".
  */
 #include "lines98.h"
 #include <cstdio>
@@ -16,13 +17,17 @@
 #include <vector>
 #include <fstream>
 #include <sstream>
-#include <algorithm>
 
 SkinMetrics g_skin;
 std::string g_skinPath = "lines98.skn";
 
+/* Declared in render.cpp */
+bool LoadSkinBitmaps(const char *bkg, const char *balls, const char *gtype,
+                     const char *next, const char *time, const char *yscore,
+                     const char *hscore);
+
 /* ------------------------------------------------------------------ */
-/* unrar.dll interface                                                 */
+/* unrar.dll interface (0x4061b0)                                      */
 /* ------------------------------------------------------------------ */
 typedef struct RAROpenArchiveData
 {
@@ -77,46 +82,29 @@ static bool ReadWholeFile(const char *path, std::string &out)
     return true;
 }
 
-static bool WriteWholeFile(const char *path, const std::string &data)
-{
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f.write(data.c_str(), (std::streamsize)data.size());
-    return f.good();
-}
-
-/* ------------------------------------------------------------------ */
-/* Extract a .skn archive                                              */
-/* ------------------------------------------------------------------ */
+/* 0x4061b0: extract .skn RAR archive into current directory */
 bool ExtractSkinArchive(const char *sknPath)
 {
     HMODULE dll = LoadLibraryA("unrar.dll");
     DebugLog("ExtractSkinArchive: dll=%p err=%lu", (void *)dll, GetLastError());
     if (!dll)
-    {
-        MessageBoxA(g_hWnd, L(1), L(0), MB_ICONERROR);
         return false;
-    }
 
-    PFN_RAROpenArchive pOpen = (PFN_RAROpenArchive)GetProcAddress(dll, "RAROpenArchive");
-    PFN_RARReadHeader pRead = (PFN_RARReadHeader)GetProcAddress(dll, "RARReadHeader");
-    PFN_RARProcessFile pProc = (PFN_RARProcessFile)GetProcAddress(dll, "RARProcessFile");
-    PFN_RARCloseArchive pClose = (PFN_RARCloseArchive)GetProcAddress(dll, "RARCloseArchive");
-    DebugLog("ExtractSkinArchive: procs %p %p %p %p", (void *)pOpen, (void *)pRead,
-             (void *)pProc, (void *)pClose);
+    PFN_RAROpenArchive pOpen = (PFN_RAROpenArchive)(void *)GetProcAddress(dll, "RAROpenArchive");
+    PFN_RARReadHeader  pRead = (PFN_RARReadHeader)(void *)GetProcAddress(dll, "RARReadHeader");
+    PFN_RARProcessFile pProc = (PFN_RARProcessFile)(void *)GetProcAddress(dll, "RARProcessFile");
+    PFN_RARCloseArchive pClose = (PFN_RARCloseArchive)(void *)GetProcAddress(dll, "RARCloseArchive");
 
     if (!pOpen || !pRead || !pProc || !pClose)
     {
         FreeLibrary(dll);
-        MessageBoxA(g_hWnd, L(1), L(0), MB_ICONERROR);
         return false;
     }
 
     RAROpenArchiveData openData;
     memset(&openData, 0, sizeof(openData));
     openData.ArcName = (char *)sknPath;
-    /* 0x4061b0 passes 1 (extract mode). */
-    openData.OpenMode = 1;
+    openData.OpenMode = 1; /* RAR_OM_EXTRACT */
 
     void *arc = pOpen(&openData);
     DebugLog("ExtractSkinArchive: arc=%p openResult=%u", arc, openData.OpenResult);
@@ -127,45 +115,36 @@ bool ExtractSkinArchive(const char *sknPath)
         return false;
     }
 
-    std::string cache = sknPath;
-    cache += "\n";
-
     RARHeaderData hdr;
     memset(&hdr, 0, sizeof(hdr));
     int rc = pRead(arc, &hdr);
-    DebugLog("ExtractSkinArchive: first read rc=%d name=%s", rc, hdr.FileName);
+    int procErr = 0;
 
     while (rc == 0)
     {
-        cache += hdr.FileName;
-        cache += "\n";
-
-        /* Original skips the archive's "SOUND" directory entry. */
+        /* 0x4061b0 skips "SOUND" directory entry (op=0), extracts everything else (op=2). */
         int op = (_stricmp(hdr.FileName, "SOUND") != 0) ? 2 : 0;
-        DebugLog("ExtractSkinArchive: extracting %s (op=%d)", hdr.FileName, op);
-        rc = pProc(arc, op, NULL, NULL);
-        DebugLog("ExtractSkinArchive: process rc=%d", rc);
-        if (rc != 0) break;
+        procErr = pProc(arc, op, NULL, NULL);
+        if (procErr != 0) break;
 
         memset(&hdr, 0, sizeof(hdr));
         rc = pRead(arc, &hdr);
-        DebugLog("ExtractSkinArchive: next read rc=%d name=%s", rc, hdr.FileName);
     }
 
     pClose(arc);
     FreeLibrary(dll);
-
-    WriteWholeFile("cache", cache);
-    return true;
+    /* rc == 10 (ERAR_END_ARCHIVE) is normal completion; 12 (0xc) is bad data. */
+    return (procErr == 0 && rc != 12);
 }
 
 /* ------------------------------------------------------------------ */
-/* skin.ini helpers                                                    */
+/* skin.ini helpers (0x4015a0..0x401740)                               */
 /* ------------------------------------------------------------------ */
 struct IniMap
 {
     std::vector<std::pair<std::string, std::string> > kv;
 
+    /* Returns FIRST matching key (matches strstr in 0x4015a0, needed by 3dmax.skn). */
     const std::string *Find(const char *key) const
     {
         for (size_t i = 0; i < kv.size(); ++i)
@@ -210,7 +189,8 @@ static void GetPair(const IniMap &ini, const char *key, int &a, int &b)
     if (comma) b = atoi(comma + 1);
 }
 
-static std::vector<int> GetList(const IniMap &ini, const char *key)
+/* 0x4016f0: frame lists in skin.ini are 1-based -> subtract 1 for 0-based sprite index */
+static std::vector<int> GetFrameList1Based(const IniMap &ini, const char *key)
 {
     std::vector<int> out;
     const std::string *v = ini.Find(key);
@@ -220,7 +200,8 @@ static std::vector<int> GetList(const IniMap &ini, const char *key)
     {
         while (*p && (*p == ',' || *p == ' ' || *p == '\t')) ++p;
         if (!*p) break;
-        out.push_back(atoi(p));
+        int n = atoi(p);
+        out.push_back(n - 1);
         while (*p && *p != ',') ++p;
     }
     return out;
@@ -232,23 +213,66 @@ static std::string GetStr(const IniMap &ini, const char *key, const char *def)
     return v ? *v : std::string(def);
 }
 
+/* 0x401840: write main (and optional +mask) bitmap filenames to cache */
+static void WriteCacheSpec(FILE *f, const std::string &spec)
+{
+    if (!f || spec.empty()) return;
+    size_t plus = spec.find('+');
+    if (plus != std::string::npos)
+    {
+        fprintf(f, "%s\n", spec.substr(0, plus).c_str());
+        fprintf(f, "%s\n", spec.substr(plus + 1).c_str());
+    }
+    else
+    {
+        fprintf(f, "%s\n", spec.c_str());
+    }
+}
+
+void UpdateJumpTimer()
+{
+    if (!g_hWnd) return;
+    UINT ms;
+    if (g_speedJump == 0)
+    {
+        ms = 60;
+    }
+    else
+    {
+        int t = (g_skin.delayJump * 100) / (int)g_speedJump;
+        if (t < 0) t = -t;
+        if (t == 0) t = 1;
+        ms = (UINT)t;
+    }
+    SetTimer(g_hWnd, 1, ms, NULL);
+}
+
 /* ------------------------------------------------------------------ */
 /* LoadSkin (0x4018a0)                                                 */
 /* ------------------------------------------------------------------ */
 bool LoadSkin(const char *path)
 {
     DebugLog("LoadSkin(%s)", path ? path : "(null)");
-    if (!path || !*path) return false;
+    if (!path || !*path)
+        return false;
 
     std::string skinFile = path;
-    g_skinPath = skinFile;
 
-    /* Validate the archive signature "Rar!". */
-    std::string head;
-    if (!ReadWholeFile(skinFile.c_str(), head) || head.size() < 4 ||
-        memcmp(head.c_str(), "Rar!", 4) != 0)
+    /* 0x4018a0: verify skin file can be opened and begins with "Rar!" */
+    FILE *fp = fopen(skinFile.c_str(), "rb");
+    if (!fp)
     {
-        DebugLog("LoadSkin: bad archive (size=%u)", (unsigned)head.size());
+        char msg[512];
+        _snprintf(msg, sizeof(msg), L(0x0a), skinFile.c_str());
+        msg[sizeof(msg) - 1] = 0;
+        MessageBoxA(g_hWnd, msg, L(1), MB_ICONERROR);
+        return false;
+    }
+    char magic[4];
+    size_t got = fread(magic, 1, 4, fp);
+    fclose(fp);
+    if (got < 4 || memcmp(magic, "Rar!", 4) != 0)
+    {
         char msg[512];
         _snprintf(msg, sizeof(msg), L(0x0b), skinFile.c_str());
         msg[sizeof(msg) - 1] = 0;
@@ -256,23 +280,48 @@ bool LoadSkin(const char *path)
         return false;
     }
 
-    /* Check the cache file: if its first line matches, the archive has
-       already been extracted into the current directory. */
-    bool cached = false;
-    std::string cacheText;
-    if (ReadWholeFile("cache", cacheText))
+    SetCursor(LoadCursorA(NULL, IDC_WAIT));
+
+    /* Check cache: if line 1 matches skinFile and skin.ini is present, skip extract.
+       Otherwise delete previously cached bitmap files before extracting. */
+    bool needExtract = true;
+    FILE *cf = fopen("cache", "rb");
+    if (cf)
     {
-        size_t nl = cacheText.find('\n');
-        std::string first = (nl == std::string::npos) ? cacheText : cacheText.substr(0, nl);
-        if (first == skinFile) cached = true;
+        char line[1024];
+        if (fgets(line, sizeof(line), cf))
+        {
+            size_t len = strlen(line);
+            while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n'))
+                line[--len] = 0;
+
+            if (strncmp(line, skinFile.c_str(), skinFile.size()) == 0 &&
+                line[skinFile.size()] == 0 &&
+                GetFileAttributesA("skin.ini") != INVALID_FILE_ATTRIBUTES)
+            {
+                needExtract = false;
+            }
+            else
+            {
+                while (fgets(line, sizeof(line), cf))
+                {
+                    len = strlen(line);
+                    while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n'))
+                        line[--len] = 0;
+                    if (len > 0)
+                        DeleteFileA(line);
+                }
+            }
+        }
+        fclose(cf);
     }
 
-    if (!cached)
+    if (needExtract)
     {
         DebugLog("LoadSkin: extracting %s", skinFile.c_str());
         if (!ExtractSkinArchive(skinFile.c_str()))
         {
-            DebugLog("LoadSkin: extraction failed");
+            SetCursor(LoadCursorA(NULL, IDC_ARROW));
             MessageBoxA(g_hWnd, L(1), L(0), MB_ICONERROR);
             return false;
         }
@@ -282,35 +331,33 @@ bool LoadSkin(const char *path)
         DebugLog("LoadSkin: cache hit");
     }
 
-    /* Read skin.ini. */
     std::string iniText;
     if (!ReadWholeFile("skin.ini", iniText))
     {
-        DebugLog("LoadSkin: no skin.ini");
-        MessageBoxA(g_hWnd, L(0x0b), L(1), MB_ICONERROR);
+        SetCursor(LoadCursorA(NULL, IDC_ARROW));
+        MessageBoxA(g_hWnd, L(1), L(0), MB_ICONERROR);
         return false;
     }
-    DebugLog("LoadSkin: skin.ini %u bytes", (unsigned)iniText.size());
 
     IniMap ini;
     ParseIni(iniText, ini);
 
-    /* Defaults (the shipped skin values). */
+    /* Defaults matching shipped lines98.skn */
     g_skin.bkgW = 410; g_skin.bkgH = 461;
     g_skin.ballW = 40; g_skin.ballH = 40;
     g_skin.nextW = 25; g_skin.nextH = 25;
-    g_skin.timeW = 7; g_skin.timeH = 13;
+    g_skin.timeW = 7;  g_skin.timeH = 13;
     g_skin.gtypeW = 34; g_skin.gtypeH = 5;
     g_skin.hscoreW = 18; g_skin.hscoreH = 35;
     g_skin.yscoreW = 18; g_skin.yscoreH = 35;
-    g_skin.ballX0 = 5; g_skin.ballY0 = 56;
+    g_skin.ballX0 = 5;  g_skin.ballY0 = 56;
     g_skin.ballDX = 45; g_skin.ballDY = 45;
     g_skin.yourScoreX = 290; g_skin.yourScoreY = 7; g_skin.yourScoreGap = 3;
-    g_skin.highScoreX = 19; g_skin.highScoreY = 7; g_skin.highScoreGap = 3;
+    g_skin.highScoreX = 19;  g_skin.highScoreY = 7; g_skin.highScoreGap = 3;
     g_skin.timeX = 183; g_skin.timeY = 34; g_skin.timeGap = 2; g_skin.timeComma = 1;
     g_skin.gtypeX = 188; g_skin.gtypeY = 3;
     g_skin.nextX[0] = 164; g_skin.nextX[1] = 193; g_skin.nextX[2] = 222;
-    g_skin.nextY[0] = 9; g_skin.nextY[1] = 9; g_skin.nextY[2] = 9;
+    g_skin.nextY[0] = 9;   g_skin.nextY[1] = 9;   g_skin.nextY[2] = 9;
     g_skin.ballFrames = 22;
     g_skin.ballHint = 21;
     g_skin.ballSelected.clear();
@@ -320,9 +367,6 @@ bool LoadSkin(const char *path)
     g_skin.delayAppearance = 60;
     g_skin.delayDestruction = 30;
     g_skin.delayMove = 20;
-    g_skin.copyright1 = "Skin in use: Lines'98 Default 1.2";
-    g_skin.copyright2 = "Copyright (c) 2000 SORCERER";
-    g_skin.developer = "http://sorcerersoft.com";
 
     GetPair(ini, "BKGSize", g_skin.bkgW, g_skin.bkgH);
     GetPair(ini, "BallSize", g_skin.ballW, g_skin.ballH);
@@ -332,6 +376,7 @@ bool LoadSkin(const char *path)
     GetPair(ini, "HScoreDigitSize", g_skin.hscoreW, g_skin.hscoreH);
     GetPair(ini, "YScoreDigitSize", g_skin.yscoreW, g_skin.yscoreH);
     GetPair(ini, "UpperLeftBall", g_skin.ballX0, g_skin.ballY0);
+
     int gapX = 5, gapY = 5;
     GetPair(ini, "BetweenBalls", gapX, gapY);
     g_skin.ballDX = g_skin.ballW + gapX;
@@ -349,45 +394,41 @@ bool LoadSkin(const char *path)
     GetPair(ini, "NextColor3", g_skin.nextX[2], g_skin.nextY[2]);
 
     g_skin.ballFrames = GetInt(ini, "BallFrames", 22);
+    /* BallHint is already 0-based in skin.ini (e.g. 21 for 22 frames, 3 for 11 frames). */
     g_skin.ballHint = GetInt(ini, "BallHint", 21);
 
-    std::vector<int> sel = GetList(ini, "BallSelected");
+    /* BallSelected, BallAppearence, BallDestruction are 1-based in skin.ini (0x4016f0). */
+    std::vector<int> sel = GetFrameList1Based(ini, "BallSelected");
     if (!sel.empty()) g_skin.ballSelected = sel;
-    else { g_skin.ballSelected.push_back(1); }
+    else g_skin.ballSelected.push_back(0);
 
-    std::vector<int> app = GetList(ini, "BallAppearence");
-    if (app.empty()) app = GetList(ini, "BallAppearance");
+    std::vector<int> app = GetFrameList1Based(ini, "BallAppearence");
+    if (app.empty()) app = GetFrameList1Based(ini, "BallAppearance");
     if (!app.empty()) g_skin.ballAppearance = app;
-    else { g_skin.ballAppearance.push_back(0); }
+    else g_skin.ballAppearance.push_back(0);
 
-    std::vector<int> des = GetList(ini, "BallDestruction");
+    std::vector<int> des = GetFrameList1Based(ini, "BallDestruction");
     if (!des.empty()) g_skin.ballDestruction = des;
-    else { g_skin.ballDestruction.push_back(0); }
+    else g_skin.ballDestruction.push_back(0);
 
     g_skin.delayJump = GetInt(ini, "DelayJump", 60);
     g_skin.delayAppearance = GetInt(ini, "DelayAppearence", 60);
     g_skin.delayDestruction = GetInt(ini, "DelayDestruction", 30);
     g_skin.delayMove = GetInt(ini, "DelayMove", 20);
 
-    g_skin.copyright1 = GetStr(ini, "CopyrightLine1", "");
-    g_skin.copyright2 = GetStr(ini, "CopyrightLine2", "");
-    g_skin.developer = GetStr(ini, "DeveloperContactInfo", "http://sorcerersoft.com");
-
-    /* Load the sprite sheets named in skin.ini. */
-    std::string bkg = GetStr(ini, "BKG", "bkg.bmp");
-    std::string balls = GetStr(ini, "BALLS", "balls.bmp");
-    std::string gtype = GetStr(ini, "GTYPE", "lbs.bmp");
-    std::string next = GetStr(ini, "NEXT", "next.bmp");
-    std::string time = GetStr(ini, "TIME", "time.bmp");
+    std::string bkg    = GetStr(ini, "BKG", "bkg.bmp");
+    std::string balls  = GetStr(ini, "BALLS", "balls.bmp");
+    std::string gtype  = GetStr(ini, "GTYPE", "lbs.bmp");
+    std::string next   = GetStr(ini, "NEXT", "next.bmp");
+    std::string time   = GetStr(ini, "TIME", "time.bmp");
     std::string yscore = GetStr(ini, "YSCORE", "digits.bmp");
     std::string hscore = GetStr(ini, "HSCORE", "digits.bmp");
 
-    DebugLog("LoadSkin: bitmaps bkg=%s balls=%s", bkg.c_str(), balls.c_str());
     if (!LoadSkinBitmaps(bkg.c_str(), balls.c_str(), gtype.c_str(),
                          next.c_str(), time.c_str(), yscore.c_str(),
                          hscore.c_str()))
     {
-        DebugLog("LoadSkin: LoadSkinBitmaps failed");
+        SetCursor(LoadCursorA(NULL, IDC_ARROW));
         char msg[512];
         _snprintf(msg, sizeof(msg), L(0x0a), skinFile.c_str());
         msg[sizeof(msg) - 1] = 0;
@@ -395,44 +436,82 @@ bool LoadSkin(const char *path)
         return false;
     }
 
+    RenderBackground();
+
+    std::string c1 = GetStr(ini, "CopyrightLine1", "");
+    std::string c2 = GetStr(ini, "CopyrightLine2", "");
+    g_skin.copyrightText = c1 + "\n" + c2;
+    g_skin.developer = GetStr(ini, "DeveloperContactInfo", "http://sorcerersoft.com");
+
+    /* 0x4018a0: on freshly extracted skin, apply optional skin sound overrides
+       and rewrite "cache" with skin path + extracted bitmap filenames. */
+    if (needExtract)
+    {
+        const std::string *v;
+        if ((v = ini.Find("SoundJump")) != NULL && !v->empty())      g_sndJump = *v;
+        if ((v = ini.Find("SoundDestroy")) != NULL && !v->empty())   g_sndDestroy = *v;
+        if ((v = ini.Find("SoundMove")) != NULL && !v->empty())      g_sndMove = *v;
+        if ((v = ini.Find("SoundWrongMove")) != NULL && !v->empty()) g_sndCant = *v;
+
+        FILE *out = fopen("cache", "wb");
+        if (out)
+        {
+            fprintf(out, "%s\n", skinFile.c_str());
+            WriteCacheSpec(out, bkg);
+            WriteCacheSpec(out, balls);
+            WriteCacheSpec(out, yscore);
+            WriteCacheSpec(out, hscore);
+            WriteCacheSpec(out, next);
+            WriteCacheSpec(out, time);
+            WriteCacheSpec(out, gtype);
+            fclose(out);
+        }
+    }
+
+    if (g_hWnd)
+    {
+        RECT rc;
+        GetWindowRect(g_hWnd, &rc);
+        MoveWindow(g_hWnd, rc.left, rc.top,
+                   g_skin.bkgW + GetFrameExtraW(),
+                   g_skin.bkgH + GetFrameExtraH(), TRUE);
+    }
+
+    g_skinPath = skinFile;
+    UpdateJumpTimer();
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* File selection                                                      */
-/* ------------------------------------------------------------------ */
-void ChooseSkinFile(HWND owner)
+/* 0x408e20: Open Skin File dialog */
+bool ChooseSkinFile(HWND owner, char *outPath, int outSize)
 {
-    char file[MAX_PATH];
+    if (!outPath || outSize <= 0)
+        return false;
+
+    char file[1024];
     file[0] = 0;
 
     OPENFILENAMEA ofn;
     memset(&ofn, 0, sizeof(ofn));
     ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
+    ofn.hwndOwner = owner ? owner : g_hWnd;
     ofn.lpstrFilter = "Skin for Lines 98 Files (*.skn)\0*.skn\0All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
     ofn.lpstrFile = file;
-    ofn.nMaxFile = MAX_PATH;
+    ofn.nMaxFile = sizeof(file);
+    ofn.lpstrInitialDir = g_baseDir[0] ? g_baseDir : NULL;
     ofn.lpstrTitle = L(0x4b);
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
     ofn.lpstrDefExt = "skn";
 
-    if (!GetOpenFileNameA(&ofn)) return;
+    BOOL ok = GetOpenFileNameA(&ofn);
+    if (g_baseDir[0])
+        SetCurrentDirectoryA(g_baseDir);
 
-    if (LoadSkin(file))
-    {
-        /* Resize the main window to the new background. */
-        RECT rc = { 0, 0, g_skin.bkgW, g_skin.bkgH };
-        AdjustWindowRectEx(&rc, (DWORD)GetWindowLongA(g_hWnd, GWL_STYLE), TRUE,
-                           (DWORD)GetWindowLongA(g_hWnd, GWL_EXSTYLE));
-        SetWindowPos(g_hWnd, NULL, 0, 0,
-                     rc.right - rc.left, rc.bottom - rc.top,
-                     SWP_NOMOVE | SWP_NOZORDER);
+    if (!ok)
+        return false;
 
-        if (g_memBmp) { DeleteObject(g_memBmp); g_memBmp = NULL; }
-        if (g_memDC) { DeleteDC(g_memDC); g_memDC = NULL; }
-        if (g_srcDC) { DeleteDC(g_srcDC); g_srcDC = NULL; }
-        InitRenderer(g_hWnd);
-        DrawEverything();
-    }
+    lstrcpynA(outPath, file, outSize);
+    return true;
 }

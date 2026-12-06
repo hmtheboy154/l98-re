@@ -1,7 +1,9 @@
 /*
  * lines98.rc - menus, accelerators and dialogs
  *
- * Menu labels are placeholders.  WinMain replaces them at runtime with
+ * Reconstructed directly from the original PE resource templates
+ * (MENU_MMENU, ACCELERATOR_MMENU, DIALOG_1001..DIALOG_1008, MANIFEST_1).
+ * Menu labels are placeholders; WinMain replaces them at runtime with
  * strings from the language file (lang.txt), exactly like the original.
  */
 #include <windows.h>
@@ -11,42 +13,45 @@ MMENU MENU
 BEGIN
     POPUP "a"
     BEGIN
-        MENUITEM " ",           IDM_SAVE
-        MENUITEM " ",           IDM_LOAD
+        MENUITEM "",            IDM_SAVE
+        MENUITEM "",            IDM_LOAD
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_SKIN
+        MENUITEM "",            IDM_SKIN
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_OPTIONS
+        MENUITEM "",            IDM_OPTIONS
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_EXIT
+        MENUITEM "",            IDM_EXIT
     END
     POPUP "b"
     BEGIN
-        MENUITEM " ",           IDM_NEWPARAM
-        MENUITEM " ",           IDM_NEW
+        MENUITEM "",            IDM_NEWPARAM
+        MENUITEM "",            IDM_NEW
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_STEPBACK
+        MENUITEM "",            IDM_STEPBACK
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_SAVEGAME
-        MENUITEM " ",           IDM_LOADGAME
-        MENUITEM " ",           IDM_ENDGAME
+        MENUITEM "",            IDM_SAVEGAME
+        MENUITEM "",            IDM_LOADGAME
+        MENUITEM "",            IDM_ENDGAME
     END
     POPUP "c"
     BEGIN
-        MENUITEM " ",           IDM_HELP
-        MENUITEM " ",           IDM_HOWTO
+        MENUITEM "",            IDM_HELP
+        MENUITEM "",            IDM_HOWTO
         MENUITEM SEPARATOR
-        MENUITEM " ",           IDM_ABOUT
+        MENUITEM "",            IDM_ABOUT
     END
-    MENUITEM "d",               IDM_LEADERS
+    MENUITEM "d",               IDM_LEADERS, HELP
 END
 
-/* Byte-for-byte the original table.  Note the first entry's key is a
-   lowercase 's' (0x73 = VK_F4), so it is effectively Alt+F4, not a
-   duplicate Alt+S; the later uppercase 'S' handles Alt+S (Save). */
+/*
+ * Matches the original RT_ACCELERATOR resource byte-for-byte.
+ * Note: the first entry has key 0x0073 ('s' == VK_F4) with VIRTKEY|ALT,
+ * which triggers Alt+F4 -> IDM_EXIT.  The last entry automatically gets
+ * bit 0x80 (end-of-table flag) from the resource compiler.
+ */
 MMENU ACCELERATORS
 BEGIN
-    "s",            IDM_EXIT,       VIRTKEY, ALT
+    VK_F4,          IDM_EXIT,       VIRTKEY, ALT
     "B",            IDM_STEPBACK,   VIRTKEY, CONTROL
     "N",            IDM_NEW,        VIRTKEY, CONTROL
     "L",            IDM_LOADGAME,   VIRTKEY, CONTROL
@@ -55,47 +60,56 @@ BEGIN
     "O",            IDM_OPTIONS,    VIRTKEY, CONTROL
     "S",            IDM_SAVE,       VIRTKEY, ALT
     "L",            IDM_LOAD,       VIRTKEY, ALT
-    /* The original table stores fVirt = 0x91 (VIRTKEY|FALT plus an
-       undefined 0x80 bit).  Windows ignores 0x80, so this entry behaves
-       exactly like Alt+N.  The 0x80 bit is documented in HANDOFF.md. */
     "N",            IDM_NEWPARAM,   VIRTKEY, ALT
 END
 
 /* ------------------------------------------------------------------ */
-IDD_ABOUT DIALOGEX 0, 0, 187, 118
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+/* DIALOG_1001: About                                                 */
+/* ------------------------------------------------------------------ */
+IDD_ABOUT DIALOG 0, 0, 187, 118
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
 CAPTION ""
 FONT 8, "MS Sans Serif"
 BEGIN
-    DEFPUSHBUTTON   "OK", IDOK, 65, 100, 57, 14
+    DEFPUSHBUTTON   "", IDOK, 65, 100, 57, 14, BS_CENTER | WS_TABSTOP
     CTEXT           "", IDC_ABOUT_TITLE, 33, 10, 145, 22
-    CTEXT           "http://sorcerersoft.com/lines98/", IDC_ABOUT_URL, 16, 33, 156, 8,
-                    SS_CENTER
+    CTEXT           "http://sorcerersoft.com/lines98/", IDC_ABOUT_URL, 16, 33, 156, 8
     CTEXT           "- Unregistered Shareware -", IDC_ABOUT_STATUS, 12, 48, 162, 8
     CONTROL         "", -1, "Static", SS_ETCHEDHORZ, 19, 61, 149, 1
     CTEXT           "", IDC_ABOUT_COPY, 10, 68, 167, 18
-    CONTROL         "", IDC_ABOUT_ICON, "Static", SS_ICON, 10, 10, 20, 20
+    CONTROL         "#12", IDC_ABOUT_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 10, 10, 20, 20
     CONTROL         "", -1, "Static", SS_ETCHEDHORZ, 8, 94, 172, 1
     CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 4, 5, 179, 86
 END
 
+/* ------------------------------------------------------------------ */
+/* DIALOG_1002: Name entry (High Score)                               */
+/* ------------------------------------------------------------------ */
 IDD_NAME DIALOGEX 0, 0, 97, 60
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
 CAPTION ""
-FONT 8, "MS Sans Serif"
+FONT 12, "Times New Roman", 0, 0, 1
 BEGIN
-    EDITTEXT        IDC_NAME_EDIT, 8, 29, 80, 9, ES_AUTOHSCROLL
-    DEFPUSHBUTTON   "OK", IDOK, 29, 48, 39, 10
+    EDITTEXT        IDC_NAME_EDIT, 8, 29, 80, 9, ES_AUTOHSCROLL | ES_OEMCONVERT
+    PUSHBUTTON      "", IDOK, 29, 48, 39, 10
     CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 4, 4, 89, 40
-    CTEXT           "Name:", IDC_NAME_LABEL, 6, 8, 85, 16
+    CTEXT           "", IDC_NAME_LABEL, 6, 8, 85, 16, WS_GROUP
 END
 
+/* ------------------------------------------------------------------ */
+/* DIALOG_1003: Leaders table                                         */
+/* ------------------------------------------------------------------ */
 IDD_LEADERS DIALOGEX 0, 0, 137, 125
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
 CAPTION ""
-FONT 8, "MS Sans Serif"
+FONT 12, "Times New Roman", 0, 0, 1
 BEGIN
-    DEFPUSHBUTTON   "OK", IDOK, 44, 110, 50, 12
+    DEFPUSHBUTTON   "", IDOK, 44, 110, 50, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
     LTEXT           "", 500, 13, 5, 65, 8
     LTEXT           "", 501, 13, 15, 65, 8
     LTEXT           "", 502, 13, 25, 65, 8
@@ -116,16 +130,17 @@ BEGIN
     RTEXT           "8.", -1, 4, 75, 9, 8
     RTEXT           "9.", -1, 4, 85, 9, 8
     RTEXT           "10.", -1, 4, 95, 9, 8
-    LTEXT           "", 510, 82, 5, 20, 8
-    LTEXT           "", 511, 82, 15, 20, 8
-    LTEXT           "", 512, 82, 25, 20, 8
-    LTEXT           "", 513, 82, 35, 20, 8
-    LTEXT           "", 514, 82, 45, 20, 8
-    LTEXT           "", 515, 82, 55, 20, 8
-    LTEXT           "", 516, 82, 65, 20, 8
-    LTEXT           "", 517, 82, 75, 20, 8
-    LTEXT           "", 518, 82, 85, 20, 8
-    LTEXT           "", 519, 82, 95, 20, 8
+    RTEXT           "", 510, 82, 5, 20, 8
+    RTEXT           "", 511, 82, 15, 20, 8
+    RTEXT           "", 512, 82, 25, 20, 8
+    RTEXT           "", 513, 82, 35, 20, 8
+    RTEXT           "", 514, 82, 45, 20, 8
+    RTEXT           "", 515, 82, 55, 20, 8
+    RTEXT           "", 516, 82, 65, 20, 8
+    RTEXT           "", 517, 82, 75, 20, 8
+    RTEXT           "", 518, 82, 85, 20, 8
+    RTEXT           "", 519, 82, 95, 20, 8
+    CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 2, 2, 133, 104
     LTEXT           "", 520, 108, 5, 26, 8
     LTEXT           "", 521, 108, 15, 26, 8
     LTEXT           "", 522, 108, 25, 26, 8
@@ -136,107 +151,41 @@ BEGIN
     LTEXT           "", 527, 108, 75, 26, 8
     LTEXT           "", 528, 108, 85, 26, 8
     LTEXT           "", 529, 108, 95, 26, 8
-    CONTROL         "", -1, "Static", SS_ETCHEDFRAME, 2, 2, 133, 104
 END
 
-IDD_OPTIONS DIALOGEX 0, 0, 248, 158
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION ""
-FONT 8, "MS Sans Serif"
-BEGIN
-    DEFPUSHBUTTON   "OK", IDOK, 104, 140, 68, 15
-    PUSHBUTTON      "Cancel", IDCANCEL, 176, 140, 68, 15
-    GROUPBOX        "", IDC_OPT_GROUP1, 116, 4, 128, 64
-    RADIOBUTTON     "", IDC_OPT_NEXT0, 124, 16, 112, 12, WS_GROUP | WS_TABSTOP
-    RADIOBUTTON     "", IDC_OPT_NEXT1, 124, 28, 112, 12
-    RADIOBUTTON     "", IDC_OPT_NEXT2, 124, 40, 112, 12
-    RADIOBUTTON     "", IDC_OPT_NEXT3, 124, 52, 112, 12
-    CHECKBOX        "", IDC_OPT_AUTOLOAD, 176, 108, 68, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    CHECKBOX        "", IDC_OPT_AUTOSAVE, 176, 122, 68, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    GROUPBOX        "", IDC_OPT_GROUP2, 4, 4, 108, 64
-    LTEXT           "", IDC_OPT_LABEL0, 12, 16, 68, 8
-    LTEXT           "", IDC_OPT_LABEL1, 12, 28, 68, 8
-    LTEXT           "", IDC_OPT_LABEL2, 12, 40, 68, 8
-    LTEXT           "", IDC_OPT_LABEL3, 12, 52, 68, 8
-    EDITTEXT        IDC_OPT_SPEED0, 81, 14, 18, 12, ES_AUTOHSCROLL | ES_NUMBER
-    EDITTEXT        IDC_OPT_SPEED1, 81, 26, 18, 12, ES_AUTOHSCROLL | ES_NUMBER
-    EDITTEXT        IDC_OPT_SPEED2, 81, 38, 18, 12, ES_AUTOHSCROLL | ES_NUMBER
-    EDITTEXT        IDC_OPT_SPEED3, 81, 50, 18, 12, ES_AUTOHSCROLL | ES_NUMBER
-    LTEXT           "%", -1, 102, 16, 8, 8
-    LTEXT           "%", -1, 102, 28, 8, 8
-    LTEXT           "%", -1, 102, 40, 8, 8
-    LTEXT           "%", -1, 102, 52, 8, 8
-    GROUPBOX        "", IDC_OPT_GROUP3, 4, 68, 166, 67
-    CHECKBOX        "", IDC_OPT_DELAY0, 12, 76, 89, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    CHECKBOX        "", IDC_OPT_DELAY1, 12, 90, 89, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    CHECKBOX        "", IDC_OPT_DELAY2, 12, 104, 88, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    CHECKBOX        "", IDC_OPT_DELAY3, 12, 118, 89, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    EDITTEXT        IDC_OPT_CHANGE0, 104, 76, 44, 12, ES_AUTOHSCROLL | ES_READONLY
-    EDITTEXT        IDC_OPT_CHANGE1, 104, 90, 44, 12, ES_AUTOHSCROLL | ES_READONLY
-    EDITTEXT        IDC_OPT_CHANGE2, 104, 104, 44, 12, ES_AUTOHSCROLL | ES_READONLY
-    EDITTEXT        IDC_OPT_CHANGE3, 104, 118, 44, 12, ES_AUTOHSCROLL | ES_READONLY
-    PUSHBUTTON      ">", IDC_OPT_PLAY0, 152, 76, 12, 12
-    PUSHBUTTON      ">", IDC_OPT_PLAY1, 152, 90, 12, 12
-    PUSHBUTTON      ">", IDC_OPT_PLAY2, 152, 104, 12, 12
-    PUSHBUTTON      ">", IDC_OPT_PLAY3, 152, 118, 12, 12
-    PUSHBUTTON      "", IDC_OPT_SNDSAVE, 176, 72, 68, 12
-    PUSHBUTTON      "", IDC_OPT_SNDLOAD, 176, 88, 68, 12
-    PUSHBUTTON      "Language", IDC_OPT_LANGUAGE, 5, 140, 68, 15
-END
-
-IDD_NEWGAME DIALOGEX 0, 0, 174, 84
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION ""
-FONT 8, "MS Sans Serif"
-BEGIN
-    DEFPUSHBUTTON   "OK", IDOK, 63, 66, 50, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 116, 66, 50, 14
-    GROUPBOX        "", IDC_NG_GROUP1, 8, 8, 63, 54
-    RADIOBUTTON     "Lines", IDC_NG_TYPE0, 16, 19, 48, 12, WS_GROUP | WS_TABSTOP
-    RADIOBUTTON     "Squares", IDC_NG_TYPE1, 16, 32, 48, 12
-    RADIOBUTTON     "Blocks", IDC_NG_TYPE2, 16, 45, 48, 12
-    GROUPBOX        "", IDC_NG_GROUP2, 81, 8, 85, 24
-    RADIOBUTTON     "3", IDC_NG_BALLS0, 90, 16, 21, 12, WS_GROUP | WS_TABSTOP
-    RADIOBUTTON     "4", IDC_NG_BALLS1, 115, 16, 22, 12
-    RADIOBUTTON     "5", IDC_NG_BALLS2, 140, 16, 22, 12
-    CHECKBOX        "Timer", IDC_NG_TIMER, 82, 36, 52, 12, BS_AUTOCHECKBOX | WS_TABSTOP
-    EDITTEXT        IDC_NG_TIMEREDIT, 134, 36, 23, 12, ES_AUTOHSCROLL | ES_NUMBER
-    CHECKBOX        "Countdown Game", IDC_NG_COUNTDOWN, 82, 51, 72, 12,
-                    BS_AUTOCHECKBOX | WS_TABSTOP
-    GROUPBOX        "", IDC_NG_LABEL0, 8, 144, 80, 24
-    RADIOBUTTON     "x1", 501, 16, 152, 23, 12
-    RADIOBUTTON     "x2", 502, 40, 152, 23, 12
-    RADIOBUTTON     "x3", 503, 64, 152, 23, 12
-    GROUPBOX        "", IDC_NG_LABEL1, 96, 144, 80, 24
-    RADIOBUTTON     "15", 601, 104, 152, 23, 12
-    RADIOBUTTON     "30", 602, 128, 152, 23, 12
-    RADIOBUTTON     "60", 603, 152, 152, 23, 12
-END
-
-IDD_REGISTER DIALOGEX 0, 0, 218, 131
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+/* ------------------------------------------------------------------ */
+/* DIALOG_1004: Shareware Reminder                                    */
+/* ------------------------------------------------------------------ */
+IDD_REGISTER DIALOG 0, 0, 218, 131
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
 CAPTION "Lines 98"
 FONT 8, "MS Sans Serif"
 BEGIN
-    /* Creation order matches the original template, so initial focus
-       lands on Help (first WS_TABSTOP control) as observed. */
-    PUSHBUTTON      "", IDC_REG_HELP, 58, 112, 50, 14
-    PUSHBUTTON      "", IDC_REG_ENTERCODE, 6, 112, 50, 14
-    PUSHBUTTON      "", IDC_REG_REGISTER, 110, 112, 50, 14
-    DEFPUSHBUTTON   "Continue", IDOK, 162, 112, 50, 14
+    /* Creation order matches original: Help is first so it gets initial focus,
+       and Continue (IDOK) starts disabled until the countdown finishes. */
+    PUSHBUTTON      "", IDC_REG_HELP, 58, 112, 50, 14, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_REG_ENTERCODE, 6, 112, 50, 14, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_REG_REGISTER, 110, 112, 50, 14, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDOK, 162, 112, 50, 14, BS_CENTER | WS_TABSTOP | WS_DISABLED
     CTEXT           "", IDC_REG_TEXT, 7, 4, 204, 68
     CTEXT           "", IDC_REG_DAYS, 6, 76, 205, 8
     CTEXT           "", IDC_REG_SECONDS, 6, 88, 206, 8
     CTEXT           "http://sorcerersoft.com/lines98/register.htm", 12321,
-                    5, 100, 208, 8, SS_CENTER
+                    5, 100, 208, 8
 END
 
+/* ------------------------------------------------------------------ */
+/* DIALOG_1005: Enter Code                                            */
+/* ------------------------------------------------------------------ */
 IDD_ENTERCODE DIALOGEX 0, 0, 128, 88
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
 CAPTION ""
-FONT 8, "MS Sans Serif"
+FONT 8, "MS Sans Serif", 0, 0, 1
 BEGIN
-    DEFPUSHBUTTON   "OK", IDOK, 34, 68, 59, 14
+    PUSHBUTTON      "", IDOK, 34, 68, 59, 14, BS_CENTER | WS_TABSTOP
     EDITTEXT        IDC_CODE_NAME, 36, 8, 80, 12, ES_AUTOHSCROLL
     EDITTEXT        IDC_CODE_EMAIL, 36, 28, 80, 12, ES_AUTOHSCROLL
     EDITTEXT        IDC_CODE_CODE, 36, 48, 80, 12, ES_AUTOHSCROLL
@@ -245,15 +194,101 @@ BEGIN
     RTEXT           "", IDC_CODE_LABEL2, 4, 50, 28, 8
 END
 
-IDD_MESSAGE DIALOGEX 0, 0, 120, 63
-STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+/* ------------------------------------------------------------------ */
+/* DIALOG_1006: Game Options                                          */
+/* ------------------------------------------------------------------ */
+IDD_OPTIONS DIALOG 8, 0, 248, 158
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
 CAPTION ""
 FONT 8, "MS Sans Serif"
 BEGIN
-    /* Template order matches the original: Cancel is created first and is
-       therefore the default button (Enter cancels the action). */
-    PUSHBUTTON      "Cancel", IDCANCEL, 64, 44, 50, 14
-    PUSHBUTTON      "OK", IDOK, 6, 44, 50, 14
+    PUSHBUTTON      "", IDOK, 104, 140, 68, 15, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDCANCEL, 176, 140, 68, 15, BS_CENTER | WS_TABSTOP
+    GROUPBOX        "", IDC_OPT_GROUP1, 116, 4, 128, 64, WS_GROUP
+    AUTORADIOBUTTON "", IDC_OPT_NEXT0, 124, 16, 112, 12, WS_TABSTOP
+    AUTORADIOBUTTON "", IDC_OPT_NEXT1, 124, 28, 112, 12, WS_TABSTOP
+    AUTORADIOBUTTON "", IDC_OPT_NEXT2, 124, 40, 112, 12, WS_TABSTOP
+    AUTORADIOBUTTON "", IDC_OPT_NEXT3, 124, 52, 112, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_OPT_AUTOLOAD, 176, 108, 68, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_OPT_AUTOSAVE, 176, 122, 68, 12, WS_TABSTOP
+    GROUPBOX        "", IDC_OPT_GROUP2, 4, 4, 108, 64, WS_GROUP
+    LTEXT           "", IDC_OPT_LABEL0, 12, 16, 68, 8
+    LTEXT           "", IDC_OPT_LABEL1, 12, 28, 68, 8
+    LTEXT           "", IDC_OPT_LABEL2, 12, 40, 68, 8
+    LTEXT           "", IDC_OPT_LABEL3, 12, 52, 68, 8
+    EDITTEXT        IDC_OPT_SPEED0, 81, 14, 18, 12, ES_NUMBER
+    EDITTEXT        IDC_OPT_SPEED1, 81, 26, 18, 12, ES_NUMBER
+    EDITTEXT        IDC_OPT_SPEED2, 81, 38, 18, 12, ES_NUMBER
+    EDITTEXT        IDC_OPT_SPEED3, 81, 50, 18, 12, ES_NUMBER
+    GROUPBOX        "", IDC_OPT_GROUP3, 4, 68, 166, 67, WS_GROUP
+    AUTOCHECKBOX    "", IDC_OPT_DELAY0, 12, 76, 89, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_OPT_DELAY1, 12, 90, 89, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_OPT_DELAY2, 12, 104, 88, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_OPT_DELAY3, 12, 118, 89, 12, WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_CHANGE0, 104, 76, 44, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_CHANGE1, 104, 90, 44, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_CHANGE2, 104, 104, 44, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_CHANGE3, 104, 118, 44, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      ">", IDC_OPT_PLAY0, 152, 76, 12, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      ">", IDC_OPT_PLAY1, 152, 90, 12, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      ">", IDC_OPT_PLAY2, 152, 104, 12, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      ">", IDC_OPT_PLAY3, 152, 118, 12, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_SNDLOAD, 176, 72, 68, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDC_OPT_SNDSAVE, 176, 88, 68, 12, BS_CENTER | BS_VCENTER | WS_TABSTOP
+    LTEXT           "%", -1, 102, 16, 8, 8
+    LTEXT           "%", -1, 102, 28, 8, 8
+    LTEXT           "%", -1, 102, 40, 8, 8
+    LTEXT           "%", -1, 102, 52, 8, 8
+    PUSHBUTTON      "Language", IDC_OPT_LANGUAGE, 5, 140, 68, 15, BS_CENTER | WS_TABSTOP
+END
+
+/* ------------------------------------------------------------------ */
+/* DIALOG_1007: New Game Parameters                                   */
+/* ------------------------------------------------------------------ */
+IDD_NEWGAME DIALOGEX 0, 0, 174, 84
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
+CAPTION ""
+FONT 8, "MS Sans Serif", 0, 0, 1
+BEGIN
+    PUSHBUTTON      "", IDOK, 63, 66, 50, 14, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDCANCEL, 116, 66, 50, 14, BS_CENTER | WS_TABSTOP
+    GROUPBOX        "", IDC_NG_GROUP1, 8, 8, 63, 54, WS_GROUP
+    AUTORADIOBUTTON "Lines", IDC_NG_TYPE0, 16, 19, 48, 12, WS_TABSTOP
+    AUTORADIOBUTTON "Squares", IDC_NG_TYPE1, 16, 32, 48, 12, WS_TABSTOP
+    AUTORADIOBUTTON "Blocks", IDC_NG_TYPE2, 16, 45, 48, 12, WS_TABSTOP
+    GROUPBOX        "", IDC_NG_GROUP2, 81, 8, 85, 24, WS_GROUP
+    AUTORADIOBUTTON "3", IDC_NG_BALLS0, 90, 16, 21, 12, WS_TABSTOP
+    AUTORADIOBUTTON "4", IDC_NG_BALLS1, 115, 16, 22, 12, WS_TABSTOP
+    AUTORADIOBUTTON "5", IDC_NG_BALLS2, 140, 16, 22, 12, WS_TABSTOP
+    AUTOCHECKBOX    "", IDC_NG_TIMER, 82, 36, 52, 12, WS_TABSTOP
+    EDITTEXT        IDC_NG_TIMEREDIT, 134, 36, 23, 12, ES_NUMBER
+    AUTOCHECKBOX    "", IDC_NG_COUNTDOWN, 82, 51, 72, 12, WS_TABSTOP
+    GROUPBOX        "", IDC_NG_LABEL0, 8, 144, 80, 24, WS_GROUP
+    AUTORADIOBUTTON "x1", IDC_NG_COEFF0, 16, 152, 23, 12, WS_TABSTOP
+    AUTORADIOBUTTON "x2", IDC_NG_COEFF1, 40, 152, 23, 12, WS_TABSTOP
+    AUTORADIOBUTTON "x3", IDC_NG_COEFF2, 64, 152, 23, 12, WS_TABSTOP
+    GROUPBOX        "", IDC_NG_LABEL1, 96, 144, 80, 24, WS_GROUP
+    AUTORADIOBUTTON "15", IDC_NG_TIME0, 104, 152, 23, 12, WS_TABSTOP
+    AUTORADIOBUTTON "30", IDC_NG_TIME1, 128, 152, 23, 12, WS_TABSTOP
+    AUTORADIOBUTTON "60", IDC_NG_TIME2, 152, 152, 23, 12, WS_TABSTOP
+END
+
+/* ------------------------------------------------------------------ */
+/* DIALOG_1008: Confirm / Message                                     */
+/* ------------------------------------------------------------------ */
+IDD_MESSAGE DIALOGEX 0, 0, 120, 63
+STYLE DS_SETFONT | DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_CONTEXTHELP |
+      WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_DLGMODALFRAME | WS_EX_CONTEXTHELP
+CAPTION ""
+FONT 8, "MS Sans Serif", 0, 0, 1
+BEGIN
+    /* Cancel is created first so it receives initial focus, matching original. */
+    PUSHBUTTON      "", IDCANCEL, 64, 44, 50, 14, BS_CENTER | WS_TABSTOP
+    PUSHBUTTON      "", IDOK, 6, 44, 50, 14, BS_CENTER | WS_TABSTOP
     CTEXT           "", IDC_MSG_TEXT, 2, 4, 116, 36
 END
 

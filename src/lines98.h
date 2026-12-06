@@ -53,10 +53,8 @@ typedef unsigned long  DWORD_PTR;
 /* ------------------------------------------------------------------ */
 #define IDR_MENU         100
 #define IDR_ACCEL        101
-#define IDI_ICON1        1
-#define IDI_ICON2        2
-#define IDI_ICON3        3
-#define IDC_CURSOR       4
+#define IDI_MAINICON     12
+#define IDC_URLHAND      123
 
 #define IDD_ABOUT        1001
 #define IDD_NAME         1002
@@ -76,11 +74,20 @@ typedef unsigned long  DWORD_PTR;
 #define COLOR_COUNT      7
 #define MAX_NEXT         5
 #define EMPTY            (-1)
-#define LEADER_MODES     6          /* (countdown ? 3 : 0) + game type */
+#define LEADER_MODES     6          /* (countdown ? 3 : 0) + gameType */
 #define LEADER_SLOTS     10
 
+/* Sprite mask slots (0x4013a0 / 0x401750 / 0x4018a0) */
+#define MASK_BALLS       0
+#define MASK_GTYPE       1
+#define MASK_NEXT        2
+#define MASK_TIME        3
+#define MASK_YSCORE      4
+#define MASK_HSCORE      5
+#define MASK_COUNT       6
+
 /* ------------------------------------------------------------------ */
-/* Skin metrics (skin.ini)                                             */
+/* Skin metrics (skin.ini, 0x4018a0)                                   */
 /* ------------------------------------------------------------------ */
 struct SkinMetrics
 {
@@ -104,29 +111,60 @@ struct SkinMetrics
     int nextX[3], nextY[3];
 
     int ballFrames;
-    int ballHint;
-    std::vector<int> ballSelected;
-    std::vector<int> ballAppearance;
-    std::vector<int> ballDestruction;
+    int ballHint;               /* 0-based frame index */
+    std::vector<int> ballSelected;      /* 0-based (converted from 1-based ini) */
+    std::vector<int> ballAppearance;    /* 0-based (converted from 1-based ini) */
+    std::vector<int> ballDestruction;   /* 0-based (converted from 1-based ini) */
 
     int delayJump, delayAppearance, delayDestruction, delayMove;
 
-    std::string copyright1, copyright2, developer;
+    std::string copyrightText;  /* "CopyrightLine1\nCopyrightLine2" (DAT_00421224) */
+    std::string developer;
 };
 
 /* ------------------------------------------------------------------ */
-/* Leader board entry (38-byte payload, 40-byte in-memory slot)        */
+/* Leader board entry (exact 40-byte original struct at 0x41d758)      */
 /* ------------------------------------------------------------------ */
+#pragma pack(push, 1)
 struct LeaderEntry
 {
     unsigned int   timeSeconds;  /* offset 0  */
-    int            score;        /* offset 4  */
-    char           name[20];     /* offset 8  */
-    unsigned int   date;         /* offset 28 (packed) */
-    unsigned char  unknown32;    /* offset 32 */
-    unsigned char  mode;         /* offset 33 */
-    unsigned short reserved;     /* offset 34 */
-    unsigned short checksum;     /* offset 36 (in-memory only) */
+    unsigned int   score;        /* offset 4  */
+    char           name[25];     /* offset 8..32 (null-terminated) */
+    unsigned char  mode;         /* offset 33 (countdown*3 + gameType) */
+    unsigned char  timerMod100;  /* offset 34 (turnTimer % 100) */
+    unsigned char  newBalls;     /* offset 35 (3..5) */
+    unsigned char  coeff;        /* offset 36 (0..2) */
+    unsigned char  startTime;    /* offset 37 (0..2) */
+    unsigned short padding;      /* offset 38..39 */
+};
+#pragma pack(pop)
+
+/* ------------------------------------------------------------------ */
+/* In-memory saved game slot (0x406260 / 0x4062f0 / registry Data)     */
+/* ------------------------------------------------------------------ */
+struct MemSavedGame
+{
+    int           score;         /* DAT_004211ac */
+    int           turnTimer;     /* DAT_0041ec18 */
+    unsigned int  rngSeed;       /* DAT_00421178 */
+    int           board[BOARD_CELLS]; /* DAT_00411628 */
+    int           elapsed;       /* DAT_0041e28c */
+    unsigned char newBalls;      /* DAT_0041161c */
+    unsigned char gameTypeMode;  /* DAT_0041e270 (gameType + countdown*3) */
+    unsigned char coeff;         /* DAT_0041e26f */
+    unsigned char startTime;     /* DAT_0041e26e */
+    unsigned char loadCount;     /* DAT_0041e26d */
+    unsigned char stepBackCount; /* DAT_0041e26c */
+};
+
+/* Last-turn undo snapshot (0x402ff0 / 0x403030) */
+struct GameSnapshot
+{
+    bool         valid;          /* DAT_00414388 */
+    int          board[BOARD_CELLS]; /* DAT_0041e0e0 */
+    int          score;          /* DAT_0041e224 */
+    unsigned int rngSeed;        /* DAT_00421170 */
 };
 
 /* ------------------------------------------------------------------ */
@@ -134,107 +172,102 @@ struct LeaderEntry
 /* ------------------------------------------------------------------ */
 extern HINSTANCE     g_hInst;
 extern HWND          g_hWnd;
-extern HDC           g_memDC;
-extern HBITMAP       g_memBmp;
-extern HDC           g_srcDC;
+extern HDC           g_wndDC;    /* DAT_00417eb8 */
+extern HDC           g_memDC;    /* DAT_00417eb4 */
+extern HBITMAP       g_memBmp;   /* DAT_00417ea4 */
+extern HDC           g_srcDC;    /* DAT_00417eac */
+extern HDC           g_auxDC;    /* DAT_00417ea8 */
 extern bool          g_running;
+extern char          g_baseDir[1024]; /* DAT_00420d70 */
 
 extern SkinMetrics   g_skin;
 
-extern int           g_board[BOARD_CELLS];       /* y*9+x, EMPTY or 0..6 */
-extern int           g_mark[BOARD_CELLS];
+extern int           g_board[BOARD_CELLS];       /* DAT_0041d2ec: y*9+x, -1 or 0..6 */
+extern int           g_mark[BOARD_CELLS];        /* DAT_0041d064 */
 
-extern int           g_selX, g_selY;
-extern int           g_selFrame;
-extern bool          g_hasSelection;
+extern int           g_selX, g_selY;             /* DAT_00416c00 / DAT_00416bfc */
+extern int           g_selColor;                 /* DAT_00416bf8 */
+extern int           g_selFrame;                 /* DAT_00416bf4 */
+extern bool          g_hasSelection;             /* DAT_00416c14 */
 
-extern int           g_nextColor[MAX_NEXT];
-extern int           g_nextX[MAX_NEXT], g_nextY[MAX_NEXT];
+extern int           g_nextColor[MAX_NEXT];      /* DAT_0041e290 */
+extern int           g_nextX[MAX_NEXT];          /* DAT_0041eca4 */
+extern int           g_nextY[MAX_NEXT];          /* DAT_0041ec90 */
+extern bool          g_hintsHidden;              /* DAT_00414370 */
 
-extern int           g_newBalls;                 /* 3..5 */
-extern int           g_gameType;                 /* 0 Lines, 1 Squares, 2 Blocks */
-extern bool          g_countdown;
-extern int           g_timeCoeff;                /* 0 = 15 min, 1 = 30, 2 = 60 */
-extern int           g_idleTimer;                /* New Game "Timer" value */
-extern int           g_timeLeft;                 /* seconds, countdown mode */
-extern int           g_timeLimit;                /* seconds, countdown mode */
-extern unsigned int  g_startTick;
-extern int           g_elapsed;                  /* seconds since game start */
+extern int           g_newBalls;                 /* DAT_00411600: 3..5 */
+extern int           g_gameType;                 /* DAT_0041d754: 0 Lines, 1 Squares, 2 Blocks, >=10 SameGame */
+extern bool          g_countdown;                /* DAT_0041d05c */
+extern int           g_timeCoeff;                /* DAT_0041e2b5: 0..2 (x1/x2/x3) */
+extern int           g_startTimeIdx;             /* DAT_0041e2b4: 0=15m, 1=30m, 2=60m */
+extern int           g_turnTimer;                /* DAT_0041ec1c: >0 enabled (sec), <=0 disabled */
+extern int           g_timeLeft;                 /* DAT_0041d058: seconds, countdown mode */
+extern unsigned int  g_startTick;                /* DAT_0041e288 */
+extern int           g_elapsed;                  /* current/saved elapsed seconds */
+extern int           g_lastTimeDrawn;            /* DAT_00416c18 */
 
-extern int           g_score;
-extern int           g_highScore;
-extern int           g_maxJumps;
+extern int           g_score;                    /* DAT_004211a8 */
+extern int           g_winX;                     /* DAT_004211a0 */
+extern int           g_winY;                     /* DAT_004211a4 */
 
-extern bool          g_paused;
-extern bool          g_gameActive;
-extern bool          g_demoMode;                 /* gameType > 9 easter egg */
+extern int           g_dialogPause;              /* DAT_00416e38: 0 normal, 1 paused, 2 resumed */
+extern bool          g_gameActive;               /* DAT_00416e28 */
 
-extern int           g_speedJump;                /* 100 = normal */
-extern int           g_speedExplosion;
-extern int           g_speedMovement;
-extern int           g_speedAppearance;
+/* Signed 16-bit speeds: magnitude = speed %, sign >0 = sound enabled (0x41161e..0x411624) */
+extern short         g_speedJump;                /* DAT_0041161e, default -100 */
+extern short         g_speedAppearance;          /* DAT_00411620, default +100 (sign = Can't move sound) */
+extern short         g_speedExplosion;           /* DAT_00411622, default +100 */
+extern short         g_speedMovement;            /* DAT_00411624, default +100 */
 
-extern int           g_nextColorMode;            /* 0 none,1 field,2 top,3 both */
-extern bool          g_soundOn;
-extern bool          g_autoLoad;
-extern bool          g_autoSave;
+extern int           g_nextColorMode;            /* DAT_00411618: 0 none,1 field,2 top,3 both */
+extern bool          g_autoLoad;                 /* DAT_0042119c */
+extern bool          g_autoSave;                 /* DAT_00421198 */
 
-extern std::string   g_skinPath;
-extern std::string   g_lastName;
-extern std::string   g_leadersPath;
-extern std::string   g_cgi;
-extern std::string   g_sndJump;
-extern std::string   g_sndDestroy;
-extern std::string   g_sndMove;
-extern std::string   g_sndCant;
+extern unsigned char g_stepBackCount;            /* DAT_0041e271 */
+extern unsigned char g_loadCount;                /* DAT_0041e272 */
+
+extern std::string   g_skinPath;                 /* DAT_0041f970 */
+extern std::string   g_lastName;                 /* DAT_0041f570 */
+extern std::string   g_leadersPath;              /* DAT_0041f170 */
+extern std::string   g_cgi;                      /* DAT_0041ed70 */
+extern std::string   g_sndJump;                  /* DAT_00420170 */
+extern std::string   g_sndDestroy;               /* DAT_00420570 */
+extern std::string   g_sndMove;                  /* DAT_00420970 */
+extern std::string   g_sndCant;                  /* DAT_0041fd70 */
 
 extern bool          g_registered;
-extern int           g_firstRunDay;              /* day + month*30 */
-extern int           g_runCount;
-extern char          g_regName[128];
+extern bool          g_proMode;                  /* DAT_00421330 */
+extern unsigned int  g_proUserId;                /* DAT_00421190 */
+extern int           g_todayDay;                 /* DAT_0041e27c: day + month*30 */
+extern int           g_firstRunDay;              /* DAT_0041e280: day + month*30 */
+extern int           g_runCount;                 /* DAT_0041ec20 */
+extern char          g_regName[128];             /* DAT_004211b0 */
 extern char          g_regEmail[128];
 extern char          g_regCode[128];
 
-extern bool          g_languageLoaded;
-extern int           g_langFileSize;
+extern bool          g_languageLoaded;           /* DAT_00421194 */
+extern int           g_langFileSize;             /* DAT_0041a6c0 */
 extern std::vector<std::string> g_lang;
 
-extern LeaderEntry   g_leaders[LEADER_MODES][LEADER_SLOTS];
-
-/* Last-turn undo snapshot (FUN_00402ff0 / FUN_00403030) */
-struct GameSnapshot
-{
-    bool valid;
-    int  board[BOARD_CELLS];
-    int  score;
-    int  highScore;
-    int  timeLeft;
-    int  timeLimit;
-    int  gameType;
-    bool countdown;
-    int  newBalls;
-    int  elapsed;
-};
-extern GameSnapshot g_snapshot;
+extern LeaderEntry   g_leaders[LEADER_MODES][LEADER_SLOTS]; /* DAT_0041d758 */
+extern GameSnapshot  g_snapshot;
+extern MemSavedGame  g_memSave;
 
 /* ------------------------------------------------------------------ */
 /* language.cpp                                                        */
 /* ------------------------------------------------------------------ */
-bool  LoadLanguageFile(const char *path);
-bool  EnsureLanguage();
+bool        LoadLanguageFile(const char *path);
 const char *L(int index);
-void  SelectLanguageFile(HWND owner);
+void        SelectLanguageFile(HWND owner);
 
 /* ------------------------------------------------------------------ */
 /* skin.cpp                                                            */
 /* ------------------------------------------------------------------ */
 bool  LoadSkin(const char *path);
 void  FreeSkin();
-bool  LoadSkinBitmaps(const char *bkg, const char *balls, const char *gtype,
-                      const char *next, const char *time, const char *yscore,
-                      const char *hscore);
 bool  ExtractSkinArchive(const char *sknPath);
-void  ChooseSkinFile(HWND owner);
+bool  ChooseSkinFile(HWND owner, char *outPath, int outSize);
+void  UpdateJumpTimer();
 
 /* ------------------------------------------------------------------ */
 /* config.cpp                                                          */
@@ -243,16 +276,22 @@ void  LoadConfig();
 void  SaveConfig();
 void  ResetConfigDefaults();
 bool  IsRegistered();
-void  LoadRegistration();
-void  SaveRegistration(const char *name, const char *email, const char *code);
+bool  LoadRegistration();
+bool  SaveRegistration(const char *name, const char *email, const char *code);
+bool  IsRegistrationCodeValid(const char *code, const char *email);
+bool  CheckLatinName(const char *name);
 
 /* ------------------------------------------------------------------ */
 /* sound.cpp                                                           */
 /* ------------------------------------------------------------------ */
-void  PlaySoundFile(const std::string &path, bool async = true);
-void  LoadSoundSet(const char *path);
-void  SaveSoundSet(const char *path);
-void  SelectSoundSet(HWND owner, bool save);
+void  PlaySoundRaw(const char *path, unsigned int flags);
+void  PlayGameSound(char which, unsigned int flags);
+bool  ChooseSoundFile(HWND owner, char *pathBuf, int bufSize);
+bool  ChooseSoundSetFile(HWND owner, char *pathBuf, int bufSize, bool save);
+bool  LoadSoundSetPaths(const char *path, std::string &jump, std::string &destroy,
+                        std::string &move, std::string &cant);
+bool  SaveSoundSetPaths(const char *path, const std::string &jump, const std::string &destroy,
+                        const std::string &move, const std::string &cant);
 
 /* ------------------------------------------------------------------ */
 /* leaders.cpp                                                         */
@@ -260,51 +299,64 @@ void  SelectSoundSet(HWND owner, bool save);
 void  InitLeaders();
 bool  LoadLeaders();
 bool  SaveLeaders();
-int   LeaderRank(int mode, int score);
-void  InsertLeader(int mode, const char *name, int score, int seconds);
+bool  InsertLeaderPending(int score, int seconds, int &outSlot);
+void  SetLeaderName(int mode, int slot, const char *name);
+int   GetHighScoreForMode(int mode);
 
 /* ------------------------------------------------------------------ */
 /* game.cpp                                                            */
 /* ------------------------------------------------------------------ */
-void  NewGame(bool fillBoard);
-void  AddNextBalls();
-void  GenerateNextColors();
-bool  DetectAndClearLines();
-bool  FindPath(int sx, int sy, int tx, int ty, std::vector<POINT> &path);
-void  AnimateMove(const std::vector<POINT> &path);
-void  AnimateAppearance();
-void  AnimateDestruction(int bonus);
-void  OnBoardClick(int px, int py);
-void  StepBack();
-void  SaveSnapshot();
-void  RestoreSnapshot();
-void  CheckIdleTimer();
-void  NoteGameAction();
-void  ResetStepBack();
-void  CheckGameOver();
-void  EndGame();
-void  TickGameClock();
-void  UpdateElapsed();
-int   CountEmptyCells();
-bool  IsBoardFull();
-bool  BoardCellEmpty(int x, int y);
-int   RandomColor();
+void          SeedRng(unsigned int seed);
+unsigned int  GetRngState();
+unsigned int  GetPreNextRngState();
+void          SetPreNextRngState(unsigned int seed);
+void          SetElapsedBase(int seconds);
+int           GetElapsedSeconds();
+void          ResetCountdownTick();
+void          NewGame();
+void          RestoreNextFromSeed(unsigned int seed);
+bool          AddNextBalls();
+void          GenerateNextColors();
+bool          DetectAndClearLines();
+bool          FindPath(int sx, int sy, int tx, int ty, std::vector<POINT> &path);
+void          AnimateMove(const std::vector<POINT> &path);
+void          AnimateAppearance();
+void          AnimateDestruction(int bonus);
+void          OnBoardClick(int px, int py);
+void          StepBack();
+void          SaveSnapshot();
+void          SetStepBackEnabled(bool enabled);
+void          CheckTurnTimer();
+void          NoteGameAction();
+void          EndGame();
+void          TickGameClock();
+int           CountEmptyCells();
+bool          HasRoomForNextBalls();
+bool          BoardCellEmpty(int x, int y);
+int           RandomColor();
+int           LeaderMode();
 
 /* ------------------------------------------------------------------ */
 /* savegame.cpp                                                        */
 /* ------------------------------------------------------------------ */
+void  InitDefaultMemSave();
 bool  SaveGameToFile(const char *path);
 bool  LoadGameFromFile(const char *path);
 void  DoSaveGame(HWND owner);
 void  DoLoadGame(HWND owner);
 void  SaveGameToMemory();
 bool  LoadGameFromMemory();
+void  LoadGameEntry(const char *pathOrStar);
 
 /* ------------------------------------------------------------------ */
 /* render.cpp                                                          */
 /* ------------------------------------------------------------------ */
 bool  InitRenderer(HWND hwnd);
 void  ShutdownRenderer();
+void  FreeSkinBitmaps();
+void  FreeSkinMasks();
+bool  LoadSkinSprite(HBITMAP &outBmp, const char *spec, int cx, int cy, int maskSlot);
+void  BlitSprite(int dx, int dy, int w, int h, int sx, int sy, int maskSlot);
 void  DrawEverything();
 void  DrawBoard();
 void  DrawCell(int x, int y, int color, int frame);
@@ -312,13 +364,15 @@ void  EraseCell(int x, int y);
 void  DrawSelectionFrame();
 void  DrawScore();
 void  DrawHighScore();
-void  DrawTime();
+void  DrawTime(bool onlyIfChanged);
 void  DrawGameType();
 void  DrawNextPreview();
 void  DrawHintOnField();
+void  RenderBackground();
 void  Present();
 void  WaitScaled(int baseMs, int speed);
-void  RenderBackground();
+int   GetFrameExtraW();
+int   GetFrameExtraH();
 
 /* ------------------------------------------------------------------ */
 /* dialogs.cpp                                                         */
@@ -336,19 +390,14 @@ void  ShowAbout(HWND owner);
 void  ShowLeaders(HWND owner);
 void  ShowOptions(HWND owner);
 bool  ShowNewGameDialog(HWND owner);
-bool  ShowRegisterReminder(HWND owner);
-bool  ShowEnterCode(HWND owner);
-void  ShowMessage(HWND owner, const char *text, bool confirm = false);
+bool  ShowNameDialog(HWND owner, char *nameBuf, int bufSize);
+bool  ShowConfirmDialog(HWND owner, int kind); /* 0=cancel game, 1=step back, 2=load */
+bool  ShowRegisterFlow(HWND owner, bool &outRegisteredNow);
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
 /* ------------------------------------------------------------------ */
 std::string FormatClock(int seconds);
-int         LeaderMode();
-bool        IsRegistrationCodeValid(const char *name, const char *email,
-                                    const char *code);
-
-extern std::string g_dialogMessage;
 
 /* Debug trace (enabled with LINES98_DEBUG=1 in the environment). */
 void DebugLog(const char *fmt, ...);

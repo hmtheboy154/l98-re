@@ -2,11 +2,15 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-/* Menus / accelerators */
+/* Menus / accelerators / icons / cursors */
 #define IDR_MENU            100
 #define IDR_ACCEL           101
+#define IDI_MAINICON        12
+#define IDI_ICON2           22
+#define IDI_ICON3           32
+#define IDC_URLHAND         123
 
-/* Menu commands (values from the original WndProc) */
+/* Menu commands (values from the original WndProc 0x403ad0) */
 #define IDM_SAVE            0x0bcf
 #define IDM_LOAD            0x0bd0
 #define IDM_SKIN            0x038b
@@ -23,7 +27,7 @@
 #define IDM_ABOUT           0x0c23
 #define IDM_LEADERS         0x0c25
 
-/* Dialogs */
+/* Dialogs (original resource IDs 0x3e9..0x3f0) */
 #define IDD_ABOUT           1001
 #define IDD_NAME            1002
 #define IDD_LEADERS         1003
@@ -37,23 +41,23 @@
 #define IDOK                1
 #define IDCANCEL            2
 
-/* About */
+/* About (1001) */
 #define IDC_ABOUT_TITLE     1232
 #define IDC_ABOUT_URL       12321
 #define IDC_ABOUT_STATUS    100
 #define IDC_ABOUT_ICON      12
 #define IDC_ABOUT_COPY      911
 
-/* Name */
+/* Name (1002) */
 #define IDC_NAME_EDIT       201
 #define IDC_NAME_LABEL      501
 
-/* Leaders */
+/* Leaders (1003) */
 #define IDC_LEADER_NAME0    500
 #define IDC_LEADER_SCORE0   510
 #define IDC_LEADER_TIME0    520
 
-/* Options */
+/* Options (1006) */
 #define IDC_OPT_GROUP1      20
 #define IDC_OPT_GROUP2      30
 #define IDC_OPT_GROUP3      40
@@ -83,11 +87,11 @@
 #define IDC_OPT_PLAY1       2201
 #define IDC_OPT_PLAY2       2202
 #define IDC_OPT_PLAY3       2203
-#define IDC_OPT_SNDSAVE     2205
-#define IDC_OPT_SNDLOAD     2206
+#define IDC_OPT_SNDLOAD     2205    /* 0x89d = Load Sound Set (L(0x48)) */
+#define IDC_OPT_SNDSAVE     2206    /* 0x89e = Save Sound Set (L(0x47)) */
 #define IDC_OPT_LANGUAGE    893
 
-/* New game */
+/* New game (1007) */
 #define IDC_NG_TYPE0        101
 #define IDC_NG_TYPE1        102
 #define IDC_NG_TYPE2        103
@@ -97,15 +101,18 @@
 #define IDC_NG_TIMER        300
 #define IDC_NG_TIMEREDIT    301
 #define IDC_NG_COUNTDOWN    400
+#define IDC_NG_COEFF0       501
+#define IDC_NG_COEFF1       502
+#define IDC_NG_COEFF2       503
+#define IDC_NG_TIME0        601
+#define IDC_NG_TIME1        602
+#define IDC_NG_TIME2        603
 #define IDC_NG_GROUP1       801
 #define IDC_NG_GROUP2       901
 #define IDC_NG_LABEL0       1001
 #define IDC_NG_LABEL1       1101
-#define IDC_NG_TIME0        601
-#define IDC_NG_TIME1        602
-#define IDC_NG_TIME2        603
 
-/* Register reminder / enter code */
+/* Register reminder (1004) / Enter Code (1005) */
 #define IDC_REG_TEXT        2002
 #define IDC_REG_DAYS        400
 #define IDC_REG_SECONDS     200
@@ -121,7 +128,7 @@
 #define IDC_CODE_LABEL1     2004
 #define IDC_CODE_LABEL2     2005
 
-/* Message */
+/* Message / Confirm (1008) */
 #define IDC_MSG_TEXT        101
 
 #endif /* RESOURCE_H */

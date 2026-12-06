@@ -14,7 +14,7 @@ add_executable(lines98 WIN32
 target_include_directories(lines98 PRIVATE src)
 
 target_link_libraries(lines98 PRIVATE
-    winmm comctl32 shell32 advapi32 gdi32 user32
+    winmm comdlg32 comctl32 shell32 advapi32 gdi32 user32
 )
 
 if(MINGW)

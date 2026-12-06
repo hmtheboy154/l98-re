@@ -1,16 +1,30 @@
 /*
- * render.cpp - GDI sprite renderer
+ * render.cpp - GDI sprite renderer with transparency mask compositing
  *
- * The original keeps a 1024x768 compatible bitmap (0x4012b0, 0x4013a0),
- * draws everything into it and blits the visible part to the window.
- * The skin bitmaps are sprite sheets; see skin.ini for the layout.
+ * Original: 0x4012b0 (SelectObject guard), 0x4012d0/0x4012e0 (window chrome),
+ *           0x4013a0 (BlitSprite with optional mask), 0x401560 (FreeSkinMasks),
+ *           0x401750 (LoadSkinSprite with +mask preprocessing),
+ *           0x4023c0/0x4023f0 (scaled delay), 0x402410..0x402d50 (draw helpers).
+ *
+ * The original allocates a 1024x768 offscreen compatible bitmap in WM_CREATE,
+ * renders every sprite into it and mirrors each blit directly to the window DC.
+ * When a skin specifies "sprite.bmp+mask.bmp", LoadSkinSprite pre-masks the
+ * sprite with NOTSRCCOPY + NOTSRCERASE so BlitSprite can composite with
+ * SRCCOPY(mask) -> SRCAND(bkg) -> SRCPAINT(sprite).
  */
 #include "lines98.h"
 #include <cstdio>
+#include <cstring>
 
-HDC       g_memDC = NULL;
-HBITMAP   g_memBmp = NULL;
-HDC       g_srcDC = NULL;
+HDC     g_wndDC = NULL;
+HDC     g_memDC = NULL;
+HBITMAP g_memBmp = NULL;
+HDC     g_srcDC = NULL;
+HDC     g_auxDC = NULL;
+
+static HGDIOBJ s_memOld = NULL;
+static HGDIOBJ s_srcOld = NULL;
+static HGDIOBJ s_auxOld = NULL;
 
 static HBITMAP s_bmpBkg = NULL;
 static HBITMAP s_bmpBalls = NULL;
@@ -20,97 +34,258 @@ static HBITMAP s_bmpTime = NULL;
 static HBITMAP s_bmpYScore = NULL;
 static HBITMAP s_bmpHScore = NULL;
 
-static int s_clientW = 0;
-static int s_clientH = 0;
+static bool    s_hasMask[MASK_COUNT];
+static HBITMAP s_bmpMask[MASK_COUNT];
 
-static HBITMAP LoadBmpFile(const char *path)
+static int s_bufW = 1024;
+static int s_bufH = 768;
+
+/* 0x4012d0: horizontal window chrome width */
+int GetFrameExtraW()
 {
-    if (!path || !*path) return NULL;
-    return (HBITMAP)LoadImageA(NULL, path, IMAGE_BITMAP, 0, 0,
-                               LR_LOADFROMFILE | LR_CREATEDIBSECTION);
+    return GetSystemMetrics(SM_CXFIXEDFRAME) * 2;
 }
 
-static void Blit(HDC dst, HBITMAP src, int dx, int dy, int w, int h,
-                 int sx, int sy, DWORD rop = SRCCOPY)
+/* 0x4012e0: vertical window chrome height (frame + menu + caption) */
+int GetFrameExtraH()
 {
-    if (!src || !dst) return;
-    HGDIOBJ old = SelectObject(g_srcDC, src);
-    BitBlt(dst, dx, dy, w, h, g_srcDC, sx, sy, rop);
-    SelectObject(g_srcDC, old);
+    return GetSystemMetrics(SM_CYFIXEDFRAME) * 2 +
+           GetSystemMetrics(SM_CYMENU) +
+           GetSystemMetrics(SM_CYCAPTION);
+}
+
+static void EnsureBackbufferSize(int w, int h)
+{
+    if (!g_wndDC || !g_memDC) return;
+    if (w <= s_bufW && h <= s_bufH) return;
+
+    int nw = (w > s_bufW) ? w : s_bufW;
+    int nh = (h > s_bufH) ? h : s_bufH;
+    HBITMAP nb = CreateCompatibleBitmap(g_wndDC, nw, nh);
+    if (!nb) return;
+
+    SelectObject(g_memDC, nb);
+    if (g_memBmp) DeleteObject(g_memBmp);
+    g_memBmp = nb;
+    s_bufW = nw;
+    s_bufH = nh;
 }
 
 bool InitRenderer(HWND hwnd)
 {
-    HDC wndDC = GetDC(hwnd);
-    if (!wndDC) return false;
+    g_wndDC = GetDC(hwnd);
+    if (!g_wndDC) return false;
 
-    s_clientW = g_skin.bkgW;
-    s_clientH = g_skin.bkgH;
+    s_bufW = 1024;
+    s_bufH = 768;
 
-    g_memDC = CreateCompatibleDC(wndDC);
-    g_memBmp = CreateCompatibleBitmap(wndDC, s_clientW, s_clientH);
-    g_srcDC = CreateCompatibleDC(wndDC);
+    g_memDC = CreateCompatibleDC(g_wndDC);
+    g_memBmp = CreateCompatibleBitmap(g_wndDC, s_bufW, s_bufH);
+    g_srcDC = CreateCompatibleDC(g_memDC);
+    g_auxDC = CreateCompatibleDC(g_memDC);
 
-    if (!g_memDC || !g_memBmp || !g_srcDC)
-    {
-        ReleaseDC(hwnd, wndDC);
+    if (!g_memDC || !g_memBmp || !g_srcDC || !g_auxDC)
         return false;
-    }
 
-    SelectObject(g_memDC, g_memBmp);
-    SetBkMode(g_memDC, TRANSPARENT);
-    ReleaseDC(hwnd, wndDC);
+    s_memOld = SelectObject(g_memDC, g_memBmp);
+    /* Capture default 1x1 stock bitmaps so we can safely unselect before DeleteObject. */
+    HBITMAP dummy = CreateCompatibleBitmap(g_wndDC, 1, 1);
+    s_srcOld = SelectObject(g_srcDC, dummy);
+    SelectObject(g_srcDC, s_srcOld);
+    s_auxOld = SelectObject(g_auxDC, dummy);
+    SelectObject(g_auxDC, s_auxOld);
+    DeleteObject(dummy);
+
+    memset(s_hasMask, 0, sizeof(s_hasMask));
+    memset(s_bmpMask, 0, sizeof(s_bmpMask));
     return true;
+}
+
+/* 0x401560 */
+void FreeSkinMasks()
+{
+    if (g_auxDC && s_auxOld) SelectObject(g_auxDC, s_auxOld);
+    if (g_srcDC && s_srcOld) SelectObject(g_srcDC, s_srcOld);
+    for (int i = 0; i < MASK_COUNT; ++i)
+    {
+        if (s_hasMask[i] && s_bmpMask[i])
+            DeleteObject(s_bmpMask[i]);
+        s_bmpMask[i] = NULL;
+        s_hasMask[i] = false;
+    }
+}
+
+void FreeSkinBitmaps()
+{
+    if (g_auxDC && s_auxOld) SelectObject(g_auxDC, s_auxOld);
+    if (g_srcDC && s_srcOld) SelectObject(g_srcDC, s_srcOld);
+
+    HBITMAP *list[] = { &s_bmpBkg, &s_bmpBalls, &s_bmpGtype, &s_bmpNext,
+                        &s_bmpTime, &s_bmpYScore, &s_bmpHScore };
+    for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); ++i)
+    {
+        if (*list[i])
+        {
+            DeleteObject(*list[i]);
+            *list[i] = NULL;
+        }
+    }
+    FreeSkinMasks();
+}
+
+void FreeSkin()
+{
+    FreeSkinBitmaps();
 }
 
 void ShutdownRenderer()
 {
+    FreeSkinBitmaps();
+    if (g_memDC && s_memOld) SelectObject(g_memDC, s_memOld);
     if (g_memBmp) { DeleteObject(g_memBmp); g_memBmp = NULL; }
+    if (g_hWnd && g_wndDC) { ReleaseDC(g_hWnd, g_wndDC); g_wndDC = NULL; }
     if (g_memDC) { DeleteDC(g_memDC); g_memDC = NULL; }
     if (g_srcDC) { DeleteDC(g_srcDC); g_srcDC = NULL; }
-    FreeSkin();
+    if (g_auxDC) { DeleteDC(g_auxDC); g_auxDC = NULL; }
+}
+
+/* 0x401750: load sprite bitmap (and optional "+mask.bmp") scaled to (cx, cy) */
+bool LoadSkinSprite(HBITMAP &outBmp, const char *spec, int cx, int cy, int maskSlot)
+{
+    if (!spec || !*spec)
+        return false;
+
+    char mainPath[260];
+    char maskPath[260];
+    maskPath[0] = 0;
+
+    const char *plus = strchr(spec, '+');
+    if (plus)
+    {
+        size_t n = (size_t)(plus - spec);
+        if (n >= sizeof(mainPath)) n = sizeof(mainPath) - 1;
+        memcpy(mainPath, spec, n);
+        mainPath[n] = 0;
+        lstrcpynA(maskPath, plus + 1, sizeof(maskPath));
+    }
+    else
+    {
+        lstrcpynA(mainPath, spec, sizeof(mainPath));
+    }
+
+    if (outBmp)
+    {
+        if (g_auxDC && s_auxOld) SelectObject(g_auxDC, s_auxOld);
+        if (g_srcDC && s_srcOld) SelectObject(g_srcDC, s_srcOld);
+        DeleteObject(outBmp);
+        outBmp = NULL;
+    }
+
+    HBITMAP bmp = (HBITMAP)LoadImageA(g_hInst, mainPath, IMAGE_BITMAP,
+                                      cx, cy, LR_LOADFROMFILE);
+    if (!bmp)
+        return false;
+
+    outBmp = bmp;
+
+    if (maskSlot >= 0 && maskSlot < MASK_COUNT && maskPath[0])
+    {
+        HBITMAP mask = (HBITMAP)LoadImageA(g_hInst, maskPath, IMAGE_BITMAP,
+                                           cx, cy, LR_LOADFROMFILE);
+        if (mask && g_auxDC && g_srcDC)
+        {
+            s_bmpMask[maskSlot] = mask;
+            s_hasMask[maskSlot] = true;
+
+            /* 0x401750: pre-mask sprite so transparent (white mask) pixels become 0.
+               sprite = ~((~sprite) | mask) = sprite & ~mask. */
+            SelectObject(g_auxDC, bmp);
+            SelectObject(g_srcDC, mask);
+            BitBlt(g_auxDC, 0, 0, cx, cy, g_auxDC, 0, 0, NOTSRCCOPY);
+            BitBlt(g_auxDC, 0, 0, cx, cy, g_srcDC, 0, 0, NOTSRCERASE);
+            SelectObject(g_auxDC, s_auxOld);
+            SelectObject(g_srcDC, s_srcOld);
+        }
+    }
+    return true;
 }
 
 bool LoadSkinBitmaps(const char *bkg, const char *balls, const char *gtype,
                      const char *next, const char *time, const char *yscore,
                      const char *hscore)
 {
-    FreeSkin();
+    FreeSkinBitmaps();
+    EnsureBackbufferSize(g_skin.bkgW, g_skin.bkgH);
 
-    s_bmpBkg    = LoadBmpFile(bkg);
-    s_bmpBalls  = LoadBmpFile(balls);
-    s_bmpGtype  = LoadBmpFile(gtype);
-    s_bmpNext   = LoadBmpFile(next);
-    s_bmpTime   = LoadBmpFile(time);
-    s_bmpYScore = LoadBmpFile(yscore);
-    s_bmpHScore = LoadBmpFile(hscore);
-
-    return s_bmpBkg && s_bmpBalls && s_bmpGtype && s_bmpNext &&
-           s_bmpTime && s_bmpYScore && s_bmpHScore;
+    bool ok = true;
+    if (!LoadSkinSprite(s_bmpBkg,    bkg,    g_skin.bkgW, g_skin.bkgH, -1)) ok = false;
+    if (!LoadSkinSprite(s_bmpBalls,  balls,  g_skin.ballFrames * g_skin.ballW, g_skin.ballH * COLOR_COUNT, MASK_BALLS)) ok = false;
+    if (!LoadSkinSprite(s_bmpYScore, yscore, g_skin.yscoreW * 10, g_skin.yscoreH, MASK_YSCORE)) ok = false;
+    if (!LoadSkinSprite(s_bmpHScore, hscore, g_skin.hscoreW * 10, g_skin.hscoreH, MASK_HSCORE)) ok = false;
+    if (!LoadSkinSprite(s_bmpNext,   next,   g_skin.nextW * COLOR_COUNT, g_skin.nextH, MASK_NEXT)) ok = false;
+    if (!LoadSkinSprite(s_bmpTime,   time,   g_skin.timeW * 10, g_skin.timeH, MASK_TIME)) ok = false;
+    if (!LoadSkinSprite(s_bmpGtype,  gtype,  g_skin.gtypeW * 3, g_skin.gtypeH, MASK_GTYPE)) ok = false;
+    return ok;
 }
 
-void FreeSkin()
+/* 0x4013a0: blit into offscreen buffer and mirror immediately to window DC */
+void BlitSprite(int dx, int dy, int w, int h, int sx, int sy, int maskSlot)
 {
-    HBITMAP *list[] = { &s_bmpBkg, &s_bmpBalls, &s_bmpGtype, &s_bmpNext,
-                        &s_bmpTime, &s_bmpYScore, &s_bmpHScore };
-    for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); ++i)
+    if (!g_memDC || !g_auxDC || !g_srcDC) return;
+
+    if (maskSlot == -1)
     {
-        if (*list[i]) { DeleteObject(*list[i]); *list[i] = NULL; }
+        if (!s_bmpBkg) return;
+        SelectObject(g_auxDC, s_bmpBkg);
+        BitBlt(g_memDC, dx, dy, w, h, g_auxDC, sx, sy, SRCCOPY);
+        if (g_wndDC)
+            BitBlt(g_wndDC, dx, dy, w, h, g_auxDC, sx, sy, SRCCOPY);
+        SelectObject(g_auxDC, s_auxOld);
+        return;
     }
+
+    if (maskSlot < 0 || maskSlot >= MASK_COUNT || !s_hasMask[maskSlot])
+    {
+        BitBlt(g_memDC, dx, dy, w, h, g_srcDC, sx, sy, SRCCOPY);
+        if (g_wndDC)
+            BitBlt(g_wndDC, dx, dy, w, h, g_srcDC, sx, sy, SRCCOPY);
+        return;
+    }
+
+    /* Masked transparent composite: (mask & bkg) | preMaskedSprite */
+    SelectObject(g_auxDC, s_bmpMask[maskSlot]);
+    BitBlt(g_memDC, dx, dy, w, h, g_auxDC, sx, sy, SRCCOPY);
+    SelectObject(g_auxDC, s_bmpBkg);
+    BitBlt(g_memDC, dx, dy, w, h, g_auxDC, dx, dy, SRCAND);
+    BitBlt(g_memDC, dx, dy, w, h, g_srcDC, sx, sy, SRCPAINT);
+    if (g_wndDC)
+        BitBlt(g_wndDC, dx, dy, w, h, g_memDC, dx, dy, SRCCOPY);
+    SelectObject(g_auxDC, s_auxOld);
+}
+
+static void BlitBitmap(HBITMAP bmp, int dx, int dy, int w, int h,
+                       int sx, int sy, int maskSlot)
+{
+    if (!bmp || !g_srcDC) return;
+    SelectObject(g_srcDC, bmp);
+    BlitSprite(dx, dy, w, h, sx, sy, maskSlot);
+    SelectObject(g_srcDC, s_srcOld);
 }
 
 void RenderBackground()
 {
-    Blit(g_memDC, s_bmpBkg, 0, 0, g_skin.bkgW, g_skin.bkgH, 0, 0);
+    BlitSprite(0, 0, g_skin.bkgW, g_skin.bkgH, 0, 0, -1);
 }
 
+/* 0x402410 */
 void EraseCell(int x, int y)
 {
     int px = g_skin.ballX0 + x * g_skin.ballDX;
     int py = g_skin.ballY0 + y * g_skin.ballDY;
-    Blit(g_memDC, s_bmpBkg, px, py, g_skin.ballW, g_skin.ballH, px, py);
+    BlitSprite(px, py, g_skin.ballW, g_skin.ballH, px, py, -1);
 }
 
+/* 0x402460 / 0x4024b0 */
 void DrawCell(int x, int y, int color, int frame)
 {
     if (x < 0 || x >= BOARD_W || y < 0 || y >= BOARD_H) return;
@@ -125,10 +300,11 @@ void DrawCell(int x, int y, int color, int frame)
         return;
     }
 
-    Blit(g_memDC, s_bmpBalls, px, py, g_skin.ballW, g_skin.ballH,
-         frame * g_skin.ballW, color * g_skin.ballH);
+    BlitBitmap(s_bmpBalls, px, py, g_skin.ballW, g_skin.ballH,
+               frame * g_skin.ballW, color * g_skin.ballH, MASK_BALLS);
 }
 
+/* 0x402be0 */
 void DrawBoard()
 {
     for (int y = 0; y < BOARD_H; ++y)
@@ -146,88 +322,112 @@ void DrawSelectionFrame()
     DrawCell(g_selX, g_selY, color, frame);
 }
 
-static void DrawDigits(HBITMAP bmp, int digitW, int digitH, int x, int y,
-                       int gap, int value, int digits)
+/* 0x402ac0 / 0x402d50 */
+void DrawScore()
 {
-    for (int pos = digits - 1; pos >= 0; --pos)
+    int v = g_score;
+    if (v < 0) v = 0;
+    for (int pos = 4; pos >= 0; --pos)
     {
-        int div = 1;
-        for (int i = 0; i < digits - 1 - pos; ++i) div *= 10;
-        int digit = (value / div) % 10;
-        Blit(g_memDC, bmp, x + (digitW + gap) * pos, y, digitW, digitH,
-             digit * digitW, 0);
+        int digit = v % 10;
+        v /= 10;
+        int dx = g_skin.yourScoreX + (g_skin.yscoreW + g_skin.yourScoreGap) * pos;
+        BlitBitmap(s_bmpYScore, dx, g_skin.yourScoreY,
+                   g_skin.yscoreW, g_skin.yscoreH,
+                   digit * g_skin.yscoreW, 0, MASK_YSCORE);
     }
 }
 
-void DrawScore()
-{
-    DrawDigits(s_bmpYScore, g_skin.yscoreW, g_skin.yscoreH,
-               g_skin.yourScoreX, g_skin.yourScoreY, g_skin.yourScoreGap,
-               g_score, 5);
-}
-
+/* 0x402b70: displays top leader score for current mode */
 void DrawHighScore()
 {
-    DrawDigits(s_bmpHScore, g_skin.hscoreW, g_skin.hscoreH,
-               g_skin.highScoreX, g_skin.highScoreY, g_skin.highScoreGap,
-               g_highScore, 5);
+    int v = GetHighScoreForMode(LeaderMode());
+    if (v < 0) v = 0;
+    for (int pos = 4; pos >= 0; --pos)
+    {
+        int digit = v % 10;
+        v /= 10;
+        int dx = g_skin.highScoreX + (g_skin.hscoreW + g_skin.highScoreGap) * pos;
+        BlitBitmap(s_bmpHScore, dx, g_skin.highScoreY,
+                   g_skin.hscoreW, g_skin.hscoreH,
+                   digit * g_skin.hscoreW, 0, MASK_HSCORE);
+    }
 }
 
-void DrawTime()
+/* 0x402910 */
+static void DrawTimeDigit(int baseOffset, int pos, int digit)
 {
-    int t = g_countdown ? g_timeLeft : g_elapsed;
+    int dx = g_skin.timeX + baseOffset + (g_skin.timeW + g_skin.timeGap) * pos;
+    BlitBitmap(s_bmpTime, dx, g_skin.timeY,
+               g_skin.timeW, g_skin.timeH,
+               digit * g_skin.timeW, 0, MASK_TIME);
+}
+
+/* 0x402970: exact H:MM:SS digit layout with two comma offsets */
+void DrawTime(bool onlyIfChanged)
+{
+    int t = g_countdown ? g_timeLeft : GetElapsedSeconds();
     if (t < 0) t = 0;
 
-    int hours = (t / 3600) % 10;
+    if (onlyIfChanged && t == g_lastTimeDrawn)
+        return;
+    g_lastTimeDrawn = t;
+
+    int hours   = (t / 3600) % 10;
     int minutes = (t % 3600) / 60;
     int seconds = t % 60;
 
     int step = g_skin.timeW + g_skin.timeGap;
-    int commaOff = g_skin.timeW + g_skin.timeGap + g_skin.timeComma;
+    int minBase = step + g_skin.timeComma;
+    int secBase = step * 3 + g_skin.timeComma * 2;
 
-    /* Hours */
-    Blit(g_memDC, s_bmpTime, g_skin.timeX, g_skin.timeY,
-         g_skin.timeW, g_skin.timeH, hours * g_skin.timeW, 0);
-
-    /* Minutes: tens at +commaOff, ones at +step+commaOff */
-    Blit(g_memDC, s_bmpTime, g_skin.timeX + commaOff, g_skin.timeY,
-         g_skin.timeW, g_skin.timeH, (minutes / 10) * g_skin.timeW, 0);
-    Blit(g_memDC, s_bmpTime, g_skin.timeX + step + commaOff, g_skin.timeY,
-         g_skin.timeW, g_skin.timeH, (minutes % 10) * g_skin.timeW, 0);
-
-    /* Seconds: tens at +2*step+commaOff, ones at +3*step+commaOff */
-    Blit(g_memDC, s_bmpTime, g_skin.timeX + 2 * step + commaOff, g_skin.timeY,
-         g_skin.timeW, g_skin.timeH, (seconds / 10) * g_skin.timeW, 0);
-    Blit(g_memDC, s_bmpTime, g_skin.timeX + 3 * step + commaOff, g_skin.timeY,
-         g_skin.timeW, g_skin.timeH, (seconds % 10) * g_skin.timeW, 0);
+    DrawTimeDigit(0, 0, hours);
+    DrawTimeDigit(minBase, 0, minutes / 10);
+    DrawTimeDigit(minBase, 1, minutes % 10);
+    DrawTimeDigit(secBase, 0, seconds / 10);
+    DrawTimeDigit(secBase, 1, seconds % 10);
 }
 
+/* 0x402ce0 */
 void DrawGameType()
 {
-    Blit(g_memDC, s_bmpGtype, g_skin.gtypeX, g_skin.gtypeY,
-         g_skin.gtypeW, g_skin.gtypeH, g_gameType * g_skin.gtypeW, 0);
+    int gt = g_gameType;
+    if (gt < 0 || gt > 2) gt = gt % 3;
+    BlitSprite(g_skin.gtypeX, g_skin.gtypeY, g_skin.gtypeW, g_skin.gtypeH,
+               g_skin.gtypeX, g_skin.gtypeY, -1);
+    BlitBitmap(s_bmpGtype, g_skin.gtypeX, g_skin.gtypeY,
+               g_skin.gtypeW, g_skin.gtypeH,
+               gt * g_skin.gtypeW, 0, MASK_GTYPE);
 }
 
+/* 0x402c20 */
 void DrawNextPreview()
 {
+    if (g_gameType >= 10)
+        return;
+
     for (int i = 0; i < 3; ++i)
     {
         int px = g_skin.nextX[i];
         int py = g_skin.nextY[i];
         if (g_nextColorMode > 1)
         {
-            Blit(g_memDC, s_bmpNext, px, py, g_skin.nextW, g_skin.nextH,
-                 g_nextColor[i] * g_skin.nextW, 0);
+            BlitBitmap(s_bmpNext, px, py, g_skin.nextW, g_skin.nextH,
+                       g_nextColor[i] * g_skin.nextW, 0, MASK_NEXT);
         }
         else
         {
-            Blit(g_memDC, s_bmpBkg, px, py, g_skin.nextW, g_skin.nextH, px, py);
+            BlitSprite(px, py, g_skin.nextW, g_skin.nextH, px, py, -1);
         }
     }
 }
 
+/* 0x402550 */
 void DrawHintOnField()
 {
+    if (g_gameType >= 10)
+        return;
+
     int count = g_newBalls;
     if (count < 0) count = 0;
     if (count > MAX_NEXT) count = MAX_NEXT;
@@ -246,33 +446,30 @@ void DrawHintOnField()
 void DrawEverything()
 {
     RenderBackground();
-    DrawBoard();
+    DrawNextPreview();
     DrawHighScore();
     DrawScore();
-    DrawTime();
     DrawGameType();
-    DrawNextPreview();
-    DrawHintOnField();
-    if (g_hasSelection) DrawSelectionFrame();
+    DrawBoard();
+    if (!g_hintsHidden)
+        DrawHintOnField();
+    DrawTime(false);
+    if (g_hasSelection)
+        DrawSelectionFrame();
     Present();
 }
 
 void Present()
 {
-    if (!g_hWnd || !g_memDC) return;
-    HDC dc = GetDC(g_hWnd);
-    if (dc)
-    {
-        BitBlt(dc, 0, 0, s_clientW, s_clientH, g_memDC, 0, 0, SRCCOPY);
-        ReleaseDC(g_hWnd, dc);
-    }
+    if (!g_hWnd || !g_memDC || !g_wndDC) return;
+    BitBlt(g_wndDC, 0, 0, g_skin.bkgW, g_skin.bkgH, g_memDC, 0, 0, SRCCOPY);
 }
 
-/* Original 0x4023c0: busy-wait; we sleep and stay responsive enough. */
+/* 0x4023c0 / 0x4023f0: speed==0 skips delay; negative speed uses abs(speed) */
 void WaitScaled(int baseMs, int speed)
 {
-    if (baseMs <= 0) return;
-    if (speed <= 0) speed = 100;
+    if (baseMs <= 0 || speed == 0) return;
     int ms = (baseMs * 100) / speed;
-    if (ms > 0) Sleep(ms);
+    if (ms < 0) ms = -ms;
+    if (ms > 0) Sleep((DWORD)ms);
 }
