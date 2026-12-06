@@ -1,0 +1,16 @@
+build/
+*.o
+*.res
+*.exe
+*.l98
+autosave.l98
+leaders.dat
+cache
+lang.txt
+*.hlp
+*.bmp
+*.skn
+sound/
+skin.ini
+debug.log
+*.log
