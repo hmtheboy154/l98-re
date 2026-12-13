@@ -5,12 +5,12 @@ Windows binary (`0x401000`–`0x4091d0`, compiled 8 Feb 2004) **bug-for-bug**,
 preserving original quirks for exact historical and file-format fidelity.
 
 Each bug discovered during reverse engineering of the original executable is
-isolated into its own unified patch under [`patches/`](patches/) so you can
+isolated into its own unified patch under [`patches/`](../patches/) so you can
 inspect or apply them individually or all together.
 
 ## Applying patches
 
-From the `publish/` directory:
+From the repository root:
 
 ```sh
 # Apply a single patch

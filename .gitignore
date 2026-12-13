@@ -2,6 +2,7 @@ build/
 *.o
 *.res
 *.exe
+*.dll
 *.l98
 autosave.l98
 leaders.dat
