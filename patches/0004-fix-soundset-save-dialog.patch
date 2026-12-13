@@ -1,4 +1,4 @@
-Subject: [PATCH 4/6] Use GetSaveFileNameA with overwrite prompt when saving sound sets
+Subject: [PATCH 4/7] Use GetSaveFileNameA with overwrite prompt when saving sound sets
 
 In the original binary (0x409060), ChooseSoundSetFile calls GetOpenFileNameA
 even when saving a .ssf file, showing an "Open" button and skipping overwrite

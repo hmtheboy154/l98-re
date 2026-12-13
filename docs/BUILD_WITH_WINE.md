@@ -65,7 +65,8 @@ git apply patches/0001-fix-squares-row-loop-scoring.patch \
           patches/0002-fix-newgame-countdown-radios.patch \
           patches/0003-fix-samegame-two-ball-score.patch \
           patches/0004-fix-soundset-save-dialog.patch \
-          patches/0006-fix-l98-save-elapsed-time.patch
+          patches/0006-fix-l98-save-elapsed-time.patch \
+          patches/0007-fix-swapped-score-digit-sizes.patch
 
 # Or apply every patch (including 0005, which changes .l98 bytes [3]/[4] handling):
 git apply patches/*.patch

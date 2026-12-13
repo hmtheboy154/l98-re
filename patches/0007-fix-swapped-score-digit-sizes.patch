@@ -1,0 +1,72 @@
+Subject: [PATCH 7/7] Fix swapped HScoreDigitSize and YScoreDigitSize in skin loader and renderer
+
+In the original binary, LoadSkin (0x4018a0) parses HScoreDigitSize into
+DAT_00414344/DAT_00414340 and YScoreDigitSize into DAT_0041433c/DAT_00414338,
+but then passes HScoreDigitSize when loading YSCORE and YScoreDigitSize when
+loading HSCORE, and DrawScore/DrawHighScore (0x402ac0) repeat the same swap.
+All 12 shipped skins use identical dimensions for both, so the defect only
+surfaces on custom skins where HScoreDigitSize != YScoreDigitSize.
+
+Use yscoreW/yscoreH for YSCORE and hscoreW/hscoreH for HSCORE.
+
+diff --git a/src/render.cpp b/src/render.cpp
+--- a/src/render.cpp
++++ b/src/render.cpp
+@@ -220,11 +220,8 @@
+     bool ok = true;
+     if (!LoadSkinSprite(s_bmpBkg,    bkg,    g_skin.bkgW, g_skin.bkgH, -1)) ok = false;
+     if (!LoadSkinSprite(s_bmpBalls,  balls,  g_skin.ballFrames * g_skin.ballW, g_skin.ballH * COLOR_COUNT, MASK_BALLS)) ok = false;
+-    /* Original 0x4018a0/0x402ac0 accidentally swapped HScoreDigitSize and YScoreDigitSize
+-       when loading and drawing YSCORE vs HSCORE (invisible on shipped skins where both match).
+-       See patches/0007-fix-swapped-score-digit-sizes.patch. */
+-    if (!LoadSkinSprite(s_bmpYScore, yscore, g_skin.hscoreW * 10, g_skin.hscoreH, MASK_YSCORE)) ok = false;
+-    if (!LoadSkinSprite(s_bmpHScore, hscore, g_skin.yscoreW * 10, g_skin.yscoreH, MASK_HSCORE)) ok = false;
++    if (!LoadSkinSprite(s_bmpYScore, yscore, g_skin.yscoreW * 10, g_skin.yscoreH, MASK_YSCORE)) ok = false;
++    if (!LoadSkinSprite(s_bmpHScore, hscore, g_skin.hscoreW * 10, g_skin.hscoreH, MASK_HSCORE)) ok = false;
+     if (!LoadSkinSprite(s_bmpNext,   next,   g_skin.nextW * COLOR_COUNT, g_skin.nextH, MASK_NEXT)) ok = false;
+     if (!LoadSkinSprite(s_bmpTime,   time,   g_skin.timeW * 10, g_skin.timeH, MASK_TIME)) ok = false;
+     if (!LoadSkinSprite(s_bmpGtype,  gtype,  g_skin.gtypeW * 3, g_skin.gtypeH, MASK_GTYPE)) ok = false;
+@@ -325,35 +322,35 @@
+     DrawCell(g_selX, g_selY, color, frame);
+ }
+ 
+-/* 0x402ac0 / 0x402d50 (uses hscoreW/H for YSCORE matching original swap; see patch 0007) */
++/* 0x402ac0 / 0x402d50 */
+ void DrawScore()
+ {
+     int v = g_score;
+     if (v < 0) v = 0;
+     for (int pos = 4; pos >= 0; --pos)
+     {
+         int digit = v % 10;
+         v /= 10;
+-        int dx = g_skin.yourScoreX + (g_skin.hscoreW + g_skin.yourScoreGap) * pos;
++        int dx = g_skin.yourScoreX + (g_skin.yscoreW + g_skin.yourScoreGap) * pos;
+         BlitBitmap(s_bmpYScore, dx, g_skin.yourScoreY,
+-                   g_skin.hscoreW, g_skin.hscoreH,
+-                   digit * g_skin.hscoreW, 0, MASK_YSCORE);
++                   g_skin.yscoreW, g_skin.yscoreH,
++                   digit * g_skin.yscoreW, 0, MASK_YSCORE);
+     }
+ }
+ 
+-/* 0x402b70: displays top leader score for current mode (uses yscoreW/H matching original swap) */
++/* 0x402b70: displays top leader score for current mode */
+ void DrawHighScore()
+ {
+     int v = GetHighScoreForMode(LeaderMode());
+     if (v < 0) v = 0;
+     for (int pos = 4; pos >= 0; --pos)
+     {
+         int digit = v % 10;
+         v /= 10;
+-        int dx = g_skin.highScoreX + (g_skin.yscoreW + g_skin.highScoreGap) * pos;
++        int dx = g_skin.highScoreX + (g_skin.hscoreW + g_skin.highScoreGap) * pos;
+         BlitBitmap(s_bmpHScore, dx, g_skin.highScoreY,
+-                   g_skin.yscoreW, g_skin.yscoreH,
+-                   digit * g_skin.yscoreW, 0, MASK_HSCORE);
++                   g_skin.hscoreW, g_skin.hscoreH,
++                   digit * g_skin.hscoreW, 0, MASK_HSCORE);
+     }
+ }
+ 

@@ -12,7 +12,7 @@ Further info from AI:
 - **PE resource & format parity verification**:
   - **11/11** non-asset PE resources (`MENU_MMENU`, `ACCELERATOR_MMENU`, `MANIFEST_1`, and `DIALOG_1001`–`DIALOG_1008`) compile **100% byte-for-byte identical** to the original binary under Microsoft Visual C++ 6.0 `rc.exe`. *(Copyrighted original `ICON_12` and `CURSOR_123` resources are omitted; the game falls back to system `IDI_APPLICATION` and `IDC_HAND`.)*
   - **Bidirectional binary format compatibility** verified side-by-side against the original executable under Wine: HKLM/HKCU `SOFTWARE\SORCERER\Lines98` (`387`-byte `Data` blob, 9 subkeys, legacy `0x55f` upgrade, and `%WINDIR%\23118.tds`), 105-byte v5.0 & 100-byte legacy `.l98` save files, 62-byte `leaders.dat` records (6-bit/45-byte swapped codec with 24-bit checksum), `.skn` RAR skins (including `+mask.bmp` compositing and scaled bitmaps), `.ssf` sound sets, and `lang.txt` language packs (including the `russian.txt` `0x968`-byte special case).
-  - **Gameplay parity** verified across Lines, Squares, Blocks, hidden SameGame gravity mode (`gameType >= 10`), Countdown mode, turn-timeout penalty timer, Step Back with exact MSVCRT LCG RNG restoration, displaced-hint relocation, and empty-board auto-refill.
+  - **Gameplay parity** verified across Lines, Squares, Blocks, hidden SameGame gravity mode (`gameType >= 10`), Countdown mode, turn-timeout penalty timer, Step Back with exact Borland LCG RNG (`state * 0x15a4e35 + 1`) restoration, displaced-hint relocation, and empty-board auto-refill.
 - **Verified toolchains**:
   - **Visual C++ 6.0 (`build_vc6.bat`, reference build)**: Produces a ~245 KB PE32 GUI executable with exact PE resource payloads (verified under Wine 11.23).
   - **MinGW-w64 (`Makefile` / `CMakeLists.txt`)**: Cross-compiles cleanly on Linux with `i686-w64-mingw32-g++` (GCC 16.2.0, zero warnings under `-Wall -Wextra`).
@@ -26,6 +26,7 @@ Further info from AI:
 | `patches/0004-fix-soundset-save-dialog.patch` | Uses `GetSaveFileNameA` with `OFN_OVERWRITEPROMPT` instead of `GetOpenFileNameA` when saving `.ssf` sound sets (`0x409060`) |
 | `patches/0005-fix-l98-swapped-counters.patch` | Fixes swapped `loadCount` / `stepBackCount` bytes `[3]`/`[4]` in the `.l98` loader (`0x407010`; alters counter compatibility with the original `.exe`) |
 | `patches/0006-fix-l98-save-elapsed-time.patch` | Writes live `GetElapsedSeconds()` instead of stale `g_memSave.elapsed` to `.l98` bytes `[22..23]` and adds `OFN_OVERWRITEPROMPT` (`0x406e50`, `0x408d10`) |
+| `patches/0007-fix-swapped-score-digit-sizes.patch` | Fixes swapped `HScoreDigitSize` / `YScoreDigitSize` dimensions when loading and rendering `YSCORE` vs `HSCORE` (`0x4018a0`, `0x402ac0`; only affects custom asymmetric skins) |
 
 See [docs/BUGFIX.md](docs/BUGFIX.md) for detailed explanations and `git apply` instructions.
 

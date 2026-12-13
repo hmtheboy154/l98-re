@@ -1,4 +1,4 @@
-Subject: [PATCH 6/6] Record live elapsed time and prompt before overwrite when saving .l98
+Subject: [PATCH 6/7] Record live elapsed time and prompt before overwrite when saving .l98
 
 In the original binary:
 1. SaveGameToFile (0x406e50) writes DAT_0041e28c (the in-memory Ctrl+S snapshot

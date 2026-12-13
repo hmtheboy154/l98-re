@@ -220,8 +220,11 @@ bool LoadSkinBitmaps(const char *bkg, const char *balls, const char *gtype,
     bool ok = true;
     if (!LoadSkinSprite(s_bmpBkg,    bkg,    g_skin.bkgW, g_skin.bkgH, -1)) ok = false;
     if (!LoadSkinSprite(s_bmpBalls,  balls,  g_skin.ballFrames * g_skin.ballW, g_skin.ballH * COLOR_COUNT, MASK_BALLS)) ok = false;
-    if (!LoadSkinSprite(s_bmpYScore, yscore, g_skin.yscoreW * 10, g_skin.yscoreH, MASK_YSCORE)) ok = false;
-    if (!LoadSkinSprite(s_bmpHScore, hscore, g_skin.hscoreW * 10, g_skin.hscoreH, MASK_HSCORE)) ok = false;
+    /* Original 0x4018a0/0x402ac0 accidentally swapped HScoreDigitSize and YScoreDigitSize
+       when loading and drawing YSCORE vs HSCORE (invisible on shipped skins where both match).
+       See patches/0007-fix-swapped-score-digit-sizes.patch. */
+    if (!LoadSkinSprite(s_bmpYScore, yscore, g_skin.hscoreW * 10, g_skin.hscoreH, MASK_YSCORE)) ok = false;
+    if (!LoadSkinSprite(s_bmpHScore, hscore, g_skin.yscoreW * 10, g_skin.yscoreH, MASK_HSCORE)) ok = false;
     if (!LoadSkinSprite(s_bmpNext,   next,   g_skin.nextW * COLOR_COUNT, g_skin.nextH, MASK_NEXT)) ok = false;
     if (!LoadSkinSprite(s_bmpTime,   time,   g_skin.timeW * 10, g_skin.timeH, MASK_TIME)) ok = false;
     if (!LoadSkinSprite(s_bmpGtype,  gtype,  g_skin.gtypeW * 3, g_skin.gtypeH, MASK_GTYPE)) ok = false;
@@ -322,7 +325,7 @@ void DrawSelectionFrame()
     DrawCell(g_selX, g_selY, color, frame);
 }
 
-/* 0x402ac0 / 0x402d50 */
+/* 0x402ac0 / 0x402d50 (uses hscoreW/H for YSCORE matching original swap; see patch 0007) */
 void DrawScore()
 {
     int v = g_score;
@@ -331,14 +334,14 @@ void DrawScore()
     {
         int digit = v % 10;
         v /= 10;
-        int dx = g_skin.yourScoreX + (g_skin.yscoreW + g_skin.yourScoreGap) * pos;
+        int dx = g_skin.yourScoreX + (g_skin.hscoreW + g_skin.yourScoreGap) * pos;
         BlitBitmap(s_bmpYScore, dx, g_skin.yourScoreY,
-                   g_skin.yscoreW, g_skin.yscoreH,
-                   digit * g_skin.yscoreW, 0, MASK_YSCORE);
+                   g_skin.hscoreW, g_skin.hscoreH,
+                   digit * g_skin.hscoreW, 0, MASK_YSCORE);
     }
 }
 
-/* 0x402b70: displays top leader score for current mode */
+/* 0x402b70: displays top leader score for current mode (uses yscoreW/H matching original swap) */
 void DrawHighScore()
 {
     int v = GetHighScoreForMode(LeaderMode());
@@ -347,10 +350,10 @@ void DrawHighScore()
     {
         int digit = v % 10;
         v /= 10;
-        int dx = g_skin.highScoreX + (g_skin.hscoreW + g_skin.highScoreGap) * pos;
+        int dx = g_skin.highScoreX + (g_skin.yscoreW + g_skin.highScoreGap) * pos;
         BlitBitmap(s_bmpHScore, dx, g_skin.highScoreY,
-                   g_skin.hscoreW, g_skin.hscoreH,
-                   digit * g_skin.hscoreW, 0, MASK_HSCORE);
+                   g_skin.yscoreW, g_skin.yscoreH,
+                   digit * g_skin.yscoreW, 0, MASK_HSCORE);
     }
 }
 
@@ -391,13 +394,13 @@ void DrawTime(bool onlyIfChanged)
 /* 0x402ce0 */
 void DrawGameType()
 {
-    int gt = g_gameType;
-    if (gt < 0 || gt > 2) gt = gt % 3;
     BlitSprite(g_skin.gtypeX, g_skin.gtypeY, g_skin.gtypeW, g_skin.gtypeH,
                g_skin.gtypeX, g_skin.gtypeY, -1);
+    if (g_gameType < 0 || g_gameType > 2)
+        return;
     BlitBitmap(s_bmpGtype, g_skin.gtypeX, g_skin.gtypeY,
                g_skin.gtypeW, g_skin.gtypeH,
-               gt * g_skin.gtypeW, 0, MASK_GTYPE);
+               g_gameType * g_skin.gtypeW, 0, MASK_GTYPE);
 }
 
 /* 0x402c20 */

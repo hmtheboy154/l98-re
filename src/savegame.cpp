@@ -159,7 +159,7 @@ bool LoadGameFromFile(const char *path)
         CloseHandle(h);
 
         g_gameType = (int)(signed char)buf[0];
-        if (g_gameType < 0 || g_gameType > 2) g_gameType = 0;
+        if (g_gameType < 0 || (g_gameType > 2 && g_gameType < 10)) g_gameType = 0;
         memcpy(&g_score, buf + 1, 4);
 
         unsigned int packedNext[3];
@@ -167,7 +167,7 @@ bool LoadGameFromFile(const char *path)
 
         unsigned short elapsed16 = 0;
         memcpy(&elapsed16, buf + 17, 2);
-        g_elapsed = (int)elapsed16;
+        g_elapsed = g_memSave.elapsed = (int)elapsed16;
 
         for (int i = 0; i < BOARD_CELLS; ++i)
             g_board[i] = (buf[19 + i] == 0xff) ? EMPTY : (int)buf[19 + i];
@@ -229,7 +229,7 @@ bool LoadGameFromFile(const char *path)
 
     unsigned short elapsed16 = 0;
     memcpy(&elapsed16, buf + 22, 2);
-    g_elapsed = (int)elapsed16;
+    g_elapsed = g_memSave.elapsed = (int)elapsed16;
 
     for (int i = 0; i < BOARD_CELLS; ++i)
         g_board[i] = (buf[24 + i] == 0xff) ? EMPTY : (int)buf[24 + i];

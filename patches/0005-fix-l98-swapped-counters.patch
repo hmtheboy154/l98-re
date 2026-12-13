@@ -1,4 +1,4 @@
-Subject: [PATCH 5/6] Fix swapped loadCount and stepBackCount bytes in .l98 loader
+Subject: [PATCH 5/7] Fix swapped loadCount and stepBackCount bytes in .l98 loader
 
 In the original binary, SaveGameToFile (0x406e50) writes (g_loadCount,
 g_stepBackCount) to bytes [3] and [4] of the 105-byte .l98 file, while

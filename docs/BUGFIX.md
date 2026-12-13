@@ -21,7 +21,8 @@ git apply patches/0001-fix-squares-row-loop-scoring.patch \
           patches/0002-fix-newgame-countdown-radios.patch \
           patches/0003-fix-samegame-two-ball-score.patch \
           patches/0004-fix-soundset-save-dialog.patch \
-          patches/0006-fix-l98-save-elapsed-time.patch
+          patches/0006-fix-l98-save-elapsed-time.patch \
+          patches/0007-fix-swapped-score-digit-sizes.patch
 
 # Or apply every patch including the .l98 counter fix
 git apply patches/*.patch
@@ -118,3 +119,17 @@ git apply -R patches/<file>.patch
   adds `OFN_OVERWRITEPROMPT` to the Save Game dialog.
 - **Compatibility**: Preserves the 105-byte `.l98` binary layout (loads cleanly
   in both the original 2004 executable and the reconstructed build).
+
+### `patches/0007-fix-swapped-score-digit-sizes.patch`
+- **Target**: `src/render.cpp` (`LoadSkinBitmaps` `0x4018a0`, `DrawScore`/`DrawHighScore` `0x402ac0`)
+- **Original bug**: `LoadSkin` (`0x4018a0`) reads `HScoreDigitSize` into
+  `DAT_00414344`/`DAT_00414340` and `YScoreDigitSize` into
+  `DAT_0041433c`/`DAT_00414338`, but then loads `YSCORE` with `HScoreDigitSize`
+  and `HSCORE` with `YScoreDigitSize`, and `0x402ac0` uses the same swapped
+  dimensions when drawing Your Score and High Score. Because all 12 shipped
+  skins use identical sizes for both, this bug only surfaces on custom skins
+  where `HScoreDigitSize != YScoreDigitSize`.
+- **Fix**: Uses `yscoreW`/`yscoreH` for `YSCORE` (`DrawScore`) and
+  `hscoreW`/`hscoreH` for `HSCORE` (`DrawHighScore`).
+- **Compatibility**: Preserves all binary formats and renders all 12 shipped
+  skins identically.

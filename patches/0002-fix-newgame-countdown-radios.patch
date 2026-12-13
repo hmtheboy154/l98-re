@@ -1,4 +1,4 @@
-Subject: [PATCH 2/6] Fix New Game Parameters countdown radios and Cancel mutation
+Subject: [PATCH 2/7] Fix New Game Parameters countdown radios and Cancel mutation
 
 In the original binary (0x404370, 0x404550..0x40466f):
 1. Clicking Cancel or pressing Escape still overwrote game parameter globals.
